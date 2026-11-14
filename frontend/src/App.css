@@ -1,0 +1,36 @@
+
+.app-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 36px;
+
+  background:
+    radial-gradient(
+      ellipse at center,
+      #1c304a 0%,
+      transparent 55%
+    ),
+    #0a111b;
+}
+
+.auth-card {
+  width: min(100%, 510px);
+  padding: 40px;
+
+  border: 1px solid #2a3b50;
+  border-radius: 16px;
+
+  background: #101a27;
+  box-shadow: 0 24px 70px #0005;
+}
+
+@media (max-width: 600px) {
+  .app-shell {
+    padding: 18px;
+  }
+
+  .auth-card {
+    padding: 26px;
+  }
+}
