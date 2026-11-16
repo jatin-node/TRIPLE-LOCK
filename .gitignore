@@ -17,3 +17,7 @@ npm-debug.log*
 
 # IDE
 .vscode/
+
+# Temporary Admin Console preview files
+frontend/admin-preview.html
+frontend/src/admin-preview.tsx
