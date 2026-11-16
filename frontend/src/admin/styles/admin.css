@@ -474,3 +474,69 @@
     flex-direction: column;
   }
 }
+
+
+
+/* =========================================
+   ADMIN SIDEBAR NAVIGATION FIX
+========================================= */
+
+.admin-nav-label {
+  margin: 0;
+  padding: 0 10px 12px;
+  color: #71839a;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+}
+
+.admin-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+}
+
+.admin-nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  color: #91a3b9;
+  background: transparent;
+  text-decoration: none;
+  text-align: left;
+  font-size: 12px;
+  white-space: nowrap;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.admin-nav a:hover {
+  color: #d5e5ff;
+  background: #192b40;
+}
+
+.admin-nav a.active {
+  color: #a9caff;
+  background: #203c61;
+}
+
+.admin-nav a svg {
+  flex-shrink: 0;
+}
+
+/* Mobile sidebar navigation */
+@media (max-width: 760px) {
+  .admin-nav a {
+    justify-content: center;
+    padding: 13px 5px;
+  }
+
+  .admin-nav a span {
+    display: none;
+  }
+}

@@ -2,56 +2,73 @@
 import {
   Activity,
   AlertTriangle,
-  Bell,
-  ChevronDown,
   Clock,
   LayoutDashboard,
   Monitor,
-  Search,
   Shield,
   ShieldAlert,
   Users,
-} from 'lucide-react'
+} from 'lucide-react';
 
-import '../styles/admin.css'
+import '../styles/admin.css';
 
 const statistics = [
   {
     title: 'Total Users',
-    value: '—',
-    note: 'Awaiting admin API',
+    value: '8',
+    note: 'Sample registered accounts',
     icon: Users,
-    trend: null,
   },
   {
     title: 'Active Sessions',
-    value: '—',
-    note: 'Awaiting session API',
+    value: '6',
+    note: 'Illustrative active sessions',
     icon: Activity,
-    trend: null,
   },
   {
     title: 'Registered Devices',
-    value: '—',
-    note: 'Awaiting device API',
+    value: '8',
+    note: 'Sample registered devices',
     icon: Monitor,
-    trend: null,
   },
   {
     title: 'Security Alerts',
-    value: '—',
-    note: 'Awaiting security API',
+    value: '3',
+    note: '2 high · 1 critical',
     icon: ShieldAlert,
-    trend: null,
   },
-]
+];
 
-const navigation = [
-  { label: 'Dashboard', icon: LayoutDashboard, active: true },
-  { label: 'User Management', icon: Users, active: false },
-  { label: 'Device Management', icon: Monitor, active: false },
-  { label: 'Security Events', icon: ShieldAlert, active: false },
-]
+const recentEvents = [
+  {
+    id: 1,
+    title: 'Multiple failed login attempts',
+    user: 'Rohan Mehta',
+    severity: 'HIGH',
+    time: '16 Nov 2026, 10:45',
+  },
+  {
+    id: 2,
+    title: 'New device registered',
+    user: 'Aarav Sharma',
+    severity: 'MEDIUM',
+    time: '15 Nov 2026, 16:20',
+  },
+  {
+    id: 3,
+    title: 'WebAuthn authentication failed',
+    user: 'Meera Joshi',
+    severity: 'HIGH',
+    time: '15 Nov 2026, 14:10',
+  },
+  {
+    id: 4,
+    title: 'Unusual session activity detected',
+    user: 'Kabir Patel',
+    severity: 'CRITICAL',
+    time: '15 Nov 2026, 11:05',
+  },
+];
 
 function AdminDashboard() {
   return (
@@ -73,23 +90,40 @@ function AdminDashboard() {
         </div>
 
         <nav className="admin-navigation">
-          {navigation.map((item) => {
-            const Icon = item.icon
+          <button
+            className="admin-nav-item active"
+            type="button"
+          >
+            <LayoutDashboard size={19} />
+            <span>Dashboard</span>
+          </button>
 
-            return (
-              <button
-                key={item.label}
-                className={`admin-nav-item ${
-                  item.active ? 'active' : ''
-                }`}
-                type="button"
-                disabled={!item.active}
-              >
-                <Icon size={19} />
-                <span>{item.label}</span>
-              </button>
-            )
-          })}
+          <button
+            className="admin-nav-item"
+            type="button"
+            disabled
+          >
+            <Users size={19} />
+            <span>User Management</span>
+          </button>
+
+          <button
+            className="admin-nav-item"
+            type="button"
+            disabled
+          >
+            <Monitor size={19} />
+            <span>Device Management</span>
+          </button>
+
+          <button
+            className="admin-nav-item"
+            type="button"
+            disabled
+          >
+            <ShieldAlert size={19} />
+            <span>Security Events</span>
+          </button>
         </nav>
 
         <div className="admin-sidebar-footer">
@@ -99,8 +133,6 @@ function AdminDashboard() {
             <strong>Administrator</strong>
             <span>Admin account</span>
           </div>
-
-          <ChevronDown size={16} />
         </div>
       </aside>
 
@@ -111,26 +143,6 @@ function AdminDashboard() {
               Workspace / Dashboard
             </span>
             <h1>Dashboard</h1>
-          </div>
-
-          <div className="admin-top-actions">
-            <button
-              className="admin-icon-button"
-              type="button"
-              aria-label="Search"
-              disabled
-            >
-              <Search size={19} />
-            </button>
-
-            <button
-              className="admin-icon-button"
-              type="button"
-              aria-label="Notifications"
-              disabled
-            >
-              <Bell size={19} />
-            </button>
           </div>
         </header>
 
@@ -162,13 +174,13 @@ function AdminDashboard() {
 
             <span className="admin-data-status">
               <span />
-              Waiting for API integration
+              Sample data · Preview only
             </span>
           </div>
 
           <div className="admin-stat-grid">
             {statistics.map((stat) => {
-              const Icon = stat.icon
+              const Icon = stat.icon;
 
               return (
                 <article
@@ -191,7 +203,7 @@ function AdminDashboard() {
                     {stat.note}
                   </span>
                 </article>
-              )
+              );
             })}
           </div>
         </section>
@@ -201,37 +213,42 @@ function AdminDashboard() {
             <div className="admin-panel-heading">
               <div>
                 <h2>Recent Security Activity</h2>
-                <p>Latest events recorded by the platform</p>
+                <p>Latest sample security events</p>
               </div>
-
-              <button
-                className="admin-text-button"
-                type="button"
-                disabled
-              >
-                View all
-              </button>
             </div>
 
-            <div className="admin-empty-state">
-              <div className="admin-empty-icon">
-                <Activity size={25} />
+            {recentEvents.map((event) => (
+              <div className="admin-health-item" key={event.id}>
+                <div
+                  className={`admin-health-icon ${
+                    event.severity === 'CRITICAL'
+                      ? 'warning'
+                      : ''
+                  }`}
+                >
+                  {event.severity === 'CRITICAL' ? (
+                    <AlertTriangle size={19} />
+                  ) : (
+                    <Activity size={19} />
+                  )}
+                </div>
+
+                <div>
+                  <strong>{event.title}</strong>
+                  <span>
+                    {event.user} · {event.severity}
+                  </span>
+                  <span>{event.time}</span>
+                </div>
               </div>
-
-              <h3>No activity loaded yet</h3>
-
-              <p>
-                Security events will appear here once
-                the security monitoring API is integrated.
-              </p>
-            </div>
+            ))}
           </article>
 
           <article className="admin-panel admin-health-panel">
             <div className="admin-panel-heading">
               <div>
                 <h2>Security Status</h2>
-                <p>Platform monitoring overview</p>
+                <p>Preview monitoring overview</p>
               </div>
             </div>
 
@@ -242,7 +259,7 @@ function AdminDashboard() {
 
               <div>
                 <strong>Authentication</strong>
-                <span>Integration pending</span>
+                <span>Preview data only</span>
               </div>
             </div>
 
@@ -253,7 +270,7 @@ function AdminDashboard() {
 
               <div>
                 <strong>Device Monitoring</strong>
-                <span>Integration pending</span>
+                <span>8 sample devices</span>
               </div>
             </div>
 
@@ -263,14 +280,14 @@ function AdminDashboard() {
               </div>
 
               <div>
-                <strong>Security Events</strong>
-                <span>Integration pending</span>
+                <strong>Security Alerts</strong>
+                <span>3 sample alerts require review</span>
               </div>
             </div>
 
             <div className="admin-health-footer">
               <Clock size={15} />
-              Live monitoring will be connected later
+              Live monitoring not connected
             </div>
           </article>
         </section>
@@ -281,7 +298,7 @@ function AdminDashboard() {
         </footer>
       </main>
     </div>
-  )
+  );
 }
 
-export default AdminDashboard
+export default AdminDashboard;

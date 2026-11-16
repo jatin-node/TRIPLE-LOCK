@@ -33,3 +33,21 @@ button {
 #root {
   min-height: 100vh;
 }
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+}
+
+html,
+body {
+  background: #0a111b;
+}
+
+* {
+  box-sizing: border-box;
+}

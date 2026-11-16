@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Search,
   ShieldAlert,
@@ -7,15 +7,176 @@ import {
   Users,
   Laptop,
   Filter,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 import './AdminSecurityEvents.css';
 import '../styles/admin.css';
 
+type Severity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+
+type EventType =
+  | 'LOGIN'
+  | 'MFA'
+  | 'WEBAUTHN'
+  | 'DEVICE'
+  | 'SESSION';
+
+type SecurityEvent = {
+  id: number;
+  description: string;
+  user: string;
+  email: string;
+  eventType: EventType;
+  severity: Severity;
+  ipAddress: string;
+  timestamp: string;
+};
+
+const sampleEvents: SecurityEvent[] = [
+  {
+    id: 1,
+    description: 'Multiple failed login attempts',
+    user: 'Rohan Mehta',
+    email: 'rohan@example.test',
+    eventType: 'LOGIN',
+    severity: 'HIGH',
+    ipAddress: '192.0.2.14',
+    timestamp: '2026-11-16T10:45:00',
+  },
+  {
+    id: 2,
+    description: 'Successful multi-factor authentication',
+    user: 'Priya Verma',
+    email: 'priya@example.test',
+    eventType: 'MFA',
+    severity: 'LOW',
+    ipAddress: '192.0.2.25',
+    timestamp: '2026-11-16T09:30:00',
+  },
+  {
+    id: 3,
+    description: 'New device registered',
+    user: 'Aarav Sharma',
+    email: 'aarav@example.test',
+    eventType: 'DEVICE',
+    severity: 'MEDIUM',
+    ipAddress: '192.0.2.36',
+    timestamp: '2026-11-15T16:20:00',
+  },
+  {
+    id: 4,
+    description: 'WebAuthn authentication failed',
+    user: 'Meera Joshi',
+    email: 'meera@example.test',
+    eventType: 'WEBAUTHN',
+    severity: 'HIGH',
+    ipAddress: '192.0.2.47',
+    timestamp: '2026-11-15T14:10:00',
+  },
+  {
+    id: 5,
+    description: 'Unusual session activity detected',
+    user: 'Kabir Patel',
+    email: 'kabir@example.test',
+    eventType: 'SESSION',
+    severity: 'CRITICAL',
+    ipAddress: '192.0.2.58',
+    timestamp: '2026-11-15T11:05:00',
+  },
+  {
+    id: 6,
+    description: 'Successful user login',
+    user: 'Ananya Singh',
+    email: 'ananya@example.test',
+    eventType: 'LOGIN',
+    severity: 'LOW',
+    ipAddress: '192.0.2.69',
+    timestamp: '2026-11-14T18:40:00',
+  },
+  {
+    id: 7,
+    description: 'MFA verification failed',
+    user: 'Ishita Gupta',
+    email: 'ishita@example.test',
+    eventType: 'MFA',
+    severity: 'MEDIUM',
+    ipAddress: '192.0.2.71',
+    timestamp: '2026-11-14T13:25:00',
+  },
+  {
+    id: 8,
+    description: 'Device access revoked',
+    user: 'Arjun Rao',
+    email: 'arjun@example.test',
+    eventType: 'DEVICE',
+    severity: 'MEDIUM',
+    ipAddress: '192.0.2.82',
+    timestamp: '2026-11-13T08:15:00',
+  },
+];
+
+const PAGE_SIZE = 5;
+
+function formatDate(timestamp: string) {
+  return new Date(timestamp).toLocaleString();
+}
+
 export default function AdminSecurityEvents() {
   const [search, setSearch] = useState('');
   const [severity, setSeverity] = useState('ALL');
   const [eventType, setEventType] = useState('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const filteredEvents = useMemo(() => {
+    const searchTerm = search.trim().toLowerCase();
+
+    return sampleEvents
+      .filter((event) => {
+        const matchesSearch =
+          !searchTerm ||
+          event.description.toLowerCase().includes(searchTerm) ||
+          event.user.toLowerCase().includes(searchTerm) ||
+          event.email.toLowerCase().includes(searchTerm) ||
+          event.ipAddress.toLowerCase().includes(searchTerm);
+
+        const matchesSeverity =
+          severity === 'ALL' || event.severity === severity;
+
+        const matchesType =
+          eventType === 'ALL' || event.eventType === eventType;
+
+        return matchesSearch && matchesSeverity && matchesType;
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.timestamp).getTime() -
+          new Date(a.timestamp).getTime()
+      );
+  }, [search, severity, eventType]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredEvents.length / PAGE_SIZE)
+  );
+
+  const safePage = Math.min(currentPage, totalPages);
+
+  const visibleEvents = filteredEvents.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
+
+  const criticalCount = sampleEvents.filter(
+    (event) => event.severity === 'CRITICAL'
+  ).length;
+
+  const highCount = sampleEvents.filter(
+    (event) => event.severity === 'HIGH'
+  ).length;
+
+  const resetPage = () => setCurrentPage(1);
 
   return (
     <div className="admin-layout">
@@ -74,7 +235,7 @@ export default function AdminSecurityEvents() {
           <div className="security-events-total">
             <ShieldAlert size={27} />
             <div>
-              <strong>—</strong>
+              <strong>{sampleEvents.length}</strong>
               <span>Total events</span>
             </div>
           </div>
@@ -89,24 +250,35 @@ export default function AdminSecurityEvents() {
 
             <span className="security-api-status">
               <span className="security-status-dot" />
-              API integration pending
+              Sample data
             </span>
           </div>
+
+          <p>
+            Development preview: these are fictional sample events,
+            not live security records.
+          </p>
 
           <div className="security-event-filters">
             <div className="security-search">
               <Search size={19} />
               <input
                 type="text"
-                placeholder="Search event descriptions or users..."
+                placeholder="Search descriptions, users or IP addresses..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  resetPage();
+                }}
               />
             </div>
 
             <select
               value={severity}
-              onChange={(e) => setSeverity(e.target.value)}
+              onChange={(e) => {
+                setSeverity(e.target.value);
+                resetPage();
+              }}
               aria-label="Filter by severity"
             >
               <option value="ALL">All severities</option>
@@ -118,7 +290,10 @@ export default function AdminSecurityEvents() {
 
             <select
               value={eventType}
-              onChange={(e) => setEventType(e.target.value)}
+              onChange={(e) => {
+                setEventType(e.target.value);
+                resetPage();
+              }}
               aria-label="Filter by event type"
             >
               <option value="ALL">All event types</option>
@@ -144,29 +319,76 @@ export default function AdminSecurityEvents() {
               </thead>
 
               <tbody>
-                <tr>
-                  <td colSpan={6}>
-                    <div className="security-events-empty">
-                      <div className="security-empty-icon">
-                        <ShieldAlert size={29} />
+                {visibleEvents.length > 0 ? (
+                  visibleEvents.map((event) => (
+                    <tr key={event.id}>
+                      <td>{event.description}</td>
+                      <td>
+                        <div>{event.user}</div>
+                        <small>{event.email}</small>
+                      </td>
+                      <td>{event.eventType}</td>
+                      <td>
+                        <span
+                          className={`security-severity security-severity-${event.severity.toLowerCase()}`}
+                        >
+                          {event.severity}
+                        </span>
+                      </td>
+                      <td>{event.ipAddress}</td>
+                      <td>{formatDate(event.timestamp)}</td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={6}>
+                      <div className="security-events-empty">
+                        <div className="security-empty-icon">
+                          <ShieldAlert size={29} />
+                        </div>
+                        <h3>No matching security events</h3>
+                        <p>
+                          Try changing your search or filter selections.
+                        </p>
                       </div>
-                      <h3>No security events loaded</h3>
-                      <p>
-                        Security activity will appear here when
-                        the security monitoring API is available.
-                      </p>
-                    </div>
-                  </td>
-                </tr>
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
 
           <div className="security-events-footer">
-            <span>Waiting for security event records</span>
-            <span className="security-filter-note">
-              Filters are ready for API integration
+            <span>
+              Showing {visibleEvents.length} of {filteredEvents.length} events
+              {' '}| {highCount} high and {criticalCount} critical in sample data
             </span>
+
+            <div>
+              <button
+                type="button"
+                className="security-pagination-button"
+                disabled={safePage === 1}
+                onClick={() => setCurrentPage(safePage - 1)}
+                aria-label="Previous page"
+              >
+                <ChevronLeft size={18} />
+              </button>
+
+              <span>
+                Page {safePage} of {totalPages}
+              </span>
+
+              <button
+                type="button"
+                className="security-pagination-button"
+                disabled={safePage === totalPages}
+                onClick={() => setCurrentPage(safePage + 1)}
+                aria-label="Next page"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
           </div>
         </section>
       </main>
