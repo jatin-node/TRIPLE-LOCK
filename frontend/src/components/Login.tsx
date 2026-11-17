@@ -1,17 +1,20 @@
 
 import { useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Fingerprint } from 'lucide-react'
 import PasswordField from './PasswordField'
 
 interface LoginProps {
   onAuthenticate: (email: string, password: string) => void
   onPasskey: () => void
+  passkeyLoading: boolean
   onRegister: () => void
   error: string
 }
 
 function Login({
   onAuthenticate,
+  onPasskey,
+  passkeyLoading,
   onRegister,
   error
 }: LoginProps) {
@@ -54,6 +57,11 @@ function Login({
           Authenticate <ArrowRight size={17} />
         </button>
       </form>
+
+      <button className="secondary-button passkey-button" type="button" onClick={onPasskey} disabled={passkeyLoading}>
+        <Fingerprint size={18} />
+        {passkeyLoading ? 'Checking passkey…' : 'Sign in with a passkey'}
+      </button>
 
       <p className="switch-mode">
         New to TRIPLE-LOCK?{' '}

@@ -7,10 +7,15 @@
   "main": "src/server.js",
   "scripts": {
     "dev": "nodemon src/server.js",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node --test test/webauthn-browser.test.js",
+    "test:db": "node --test test/database-integrity.test.js",
+    "test:db:shared": "node test/shared-schema-integrity.js"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
+    "@simplewebauthn/server": "^14.1.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
@@ -18,6 +23,8 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "nodemon": "^3.1.10"
+    "@electric-sql/pglite": "^0.5.16",
+    "nodemon": "^3.1.10",
+    "playwright": "^1.65.1"
   }
 }

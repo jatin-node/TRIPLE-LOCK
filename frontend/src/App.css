@@ -25,6 +25,10 @@
   box-shadow: 0 24px 70px #0005;
 }
 
+.settings-card {
+  width: min(100%, 760px);
+}
+
 @media (max-width: 600px) {
   .app-shell {
     padding: 18px;

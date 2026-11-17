@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "electron": "electron ../desktop/main.cjs",
-    "dev:desktop": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron ../desktop/main.cjs\"",
+    "dev:desktop": "concurrently -k \"vite --host localhost --strictPort\" \"wait-on http://localhost:5173 && electron ../desktop/main.cjs\"",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview"

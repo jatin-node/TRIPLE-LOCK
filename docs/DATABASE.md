@@ -36,13 +36,13 @@ The initial schema contains ten tables.
 | Table | Purpose |
 |---|---|
 | `users` | User account information, email and password hash |
-| `devices` | Registered devices and device information |
-| `webauthn_credentials` | WebAuthn credential IDs and public keys |
+| `devices` | Registered devices and device information; M2 owns enrollment and revocation |
+| `webauthn_credentials` | M2-owned WebAuthn credential IDs, public keys, signature counters and authenticator metadata |
 | `mfa_methods` | Enrolled authentication methods |
 | `otp_challenges` | Email OTP verification challenges |
-| `webauthn_challenges` | WebAuthn registration and authentication challenges |
+| `webauthn_challenges` | M2-owned, expiring, single-use registration and authentication challenges |
 | `auth_transactions` | Tracks authentication transactions and verification progress |
-| `sessions` | User sessions and session token hashes |
+| `sessions` | User sessions and session token hashes; passkey sign-in creates sessions, and the session helper can be reused by M1 |
 | `security_events` | Authentication and security-related event records |
 | `recovery_codes` | Account recovery code hashes and usage status |
 
@@ -138,6 +138,10 @@ Do not execute the initial schema again on the existing database.
 - WebAuthn private authentication material must not be stored by the application; credentials use public keys.
 - TOTP secrets must be encrypted at rest.
 - OTPs and recovery codes should be stored as hashes.
-- Session tokens should be stored as hashes.
+- Session tokens should be stored as hashes. The M2 passkey flow issues an opaque token in an HttpOnly cookie and stores only its SHA-256 hash in `sessions`.
 - Sensitive data must not appear in API responses or application logs.
 - Database access must be restricted to authorized backend operations.
+
+## 8. M2 Database Integrity Validation
+
+Run `npm run test:db` from `backend/` to apply the migration to a disposable in-memory PostgreSQL-compatible database and verify key M2 constraints and indexes with sample rows. This does not connect to or modify Neon. To inspect the already-migrated shared database, configure `DATABASE_URL` in the local, untracked `.env` and run `npm run test:db:shared`; that check is read-only. Never rerun the initial migration on the shared database.

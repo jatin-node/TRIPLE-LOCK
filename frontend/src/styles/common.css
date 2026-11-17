@@ -156,6 +156,25 @@
   background: #192b42;
 }
 
+.passkey-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+
+.passkey-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.inline-success {
+  margin: 10px 0;
+  color: #75dfad;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 /* ==============================
    LOGIN / REGISTER SWITCH
 ============================== */

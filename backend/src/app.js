@@ -5,6 +5,7 @@ import cors from "cors";
 import helmet from "helmet";
 
 import authRoutes from "./routes/authRoutes.js";
+import deviceRoutes from "./routes/deviceRoutes.js";
 
 const app = express();
 
@@ -14,7 +15,7 @@ app.use(helmet());
 // CORS configuration
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://127.0.0.1:5173",
+    origin: process.env.FRONTEND_URL || "http://localhost:5173",
     credentials: true,
   })
 );
@@ -60,6 +61,7 @@ app.get("/api/health/db", async (req, res) => {
 
 // Routes here
 app.use("/api/auth", authRoutes);
+app.use("/api/devices", deviceRoutes);
 
 
 // 404 handler

@@ -1,17 +1,20 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { getApiErrorMessage } from './services/apiError'
 
 import Login from './components/Login'
 import Register from './components/Register'
 import VerificationModal from './components/VerificationModal'
+import DeviceSettings from './components/DeviceSettings'
 
 import { ShieldCheck, X } from 'lucide-react'
 import api from './services/api'
+import { startAuthentication } from './services/webauthn'
 
 type AuthMode = 'login' | 'register'
 type AuthResult = 'success' | 'failure' | null
+type AuthUser = { id: string; name: string; email: string }
 
 function App() {
   const [mode, setMode] = useState<AuthMode>('login')
@@ -19,6 +22,16 @@ function App() {
   const [result, setResult] = useState<AuthResult>(null)
   const [error, setError] = useState('')
   const [isRegistering, setIsRegistering] = useState(false)
+  const [isPasskeyAuthenticating, setIsPasskeyAuthenticating] = useState(false)
+  const [authenticatedUser, setAuthenticatedUser] = useState<AuthUser | null>(null)
+  const [sessionReady, setSessionReady] = useState(false)
+
+  useEffect(() => {
+    api.get('/auth/session')
+      .then((response) => setAuthenticatedUser(response.data.data.user))
+      .catch(() => setAuthenticatedUser(null))
+      .finally(() => setSessionReady(true))
+  }, [])
 
   // Login prototype - backend login is not implemented yet
   function handleLogin(email: string, password: string) {
@@ -34,7 +47,43 @@ function App() {
       return
     }
 
-    setShowVerification(true)
+    setError('Password sign-in is not connected yet. Use a registered passkey to sign in.')
+  }
+
+  async function handlePasskey() {
+    if (isPasskeyAuthenticating) return
+    setError('')
+    setIsPasskeyAuthenticating(true)
+    try {
+      const optionsResponse = await api.post('/auth/webauthn/authentication/options')
+      const credentialResponse = await startAuthentication(optionsResponse.data.data)
+      const verifyResponse = await api.post('/auth/webauthn/authentication/verify', {
+        response: credentialResponse,
+      })
+      setAuthenticatedUser(verifyResponse.data.data.user)
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        setError('The passkey request was canceled or timed out.')
+      } else if (err instanceof Error && err.message === 'Passkeys are unavailable in this app context.') {
+        setError('Passkeys are unavailable in this app context. Use localhost or a supported secure origin.')
+      } else if (axios.isAxiosError(err)) {
+        setError(getApiErrorMessage(err))
+      } else {
+        setError('Passkey sign-in could not be completed.')
+      }
+    } finally {
+      setIsPasskeyAuthenticating(false)
+    }
+  }
+
+  async function handleSignOut() {
+    try {
+      await api.post('/auth/logout')
+    } catch {
+      // Clear the local authenticated view even if the session has expired.
+    }
+    setAuthenticatedUser(null)
+    setError('')
   }
 
   // Actual user registration through the backend
@@ -88,6 +137,13 @@ function App() {
 
   return (
     <main className="app-shell">
+      {!sessionReady ? (
+        <section className="auth-card session-loading" aria-live="polite">Loading your session…</section>
+      ) : authenticatedUser ? (
+        <section className="auth-card settings-card">
+          <DeviceSettings user={authenticatedUser} onSignOut={() => void handleSignOut()} />
+        </section>
+      ) : (
       <section className="auth-card">
         {result ? (
           <div className="result-panel">
@@ -123,7 +179,8 @@ function App() {
         ) : mode === 'login' ? (
           <Login
             onAuthenticate={handleLogin}
-            onPasskey={() => setShowVerification(true)}
+            onPasskey={() => void handlePasskey()}
+            passkeyLoading={isPasskeyAuthenticating}
             onRegister={() => switchMode('register')}
             error={error}
           />
@@ -136,6 +193,7 @@ function App() {
           />
         )}
       </section>
+      )}
 
       {showVerification && (
         <VerificationModal

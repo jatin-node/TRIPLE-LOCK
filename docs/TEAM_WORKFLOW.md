@@ -18,9 +18,9 @@ Rules:
 
 | Member | Module | Branch |
 |---|---|---|
-| Member 1 | Platform and Integration | `main` |
-| Member 2 | Device Authentication | `feature/device-authentication` |
-| Member 3 | Additional MFA | `feature/additional-mfa` |
+| Member 1 | Authentication, Session and Platform Integration | `main` |
+| Member 2 | WebAuthn and Device Authentication | `feature/webauthn-device-auth` |
+| Member 3 | Email OTP, TOTP and Recovery Codes | `feature/additional-mfa` |
 | Member 4 | Security Monitoring | `feature/security-monitoring` |
 | Member 5 | Admin Console | `feature/admin-console` |
 
@@ -61,7 +61,7 @@ git fetch origin
 Create a feature branch:
 
 ```bash
-git switch -c feature/device-authentication
+git switch -c feature/webauthn-device-auth
 ```
 
 Replace the branch name with your assigned branch.
@@ -69,7 +69,7 @@ Replace the branch name with your assigned branch.
 If your branch already exists remotely:
 
 ```bash
-git switch --track origin/feature/device-authentication
+git switch --track origin/feature/webauthn-device-auth
 ```
 
 ## 5. Sync With Main
@@ -110,7 +110,7 @@ Use meaningful commit messages describing the actual changes.
 ## 7. Push Your Branch
 
 ```bash
-git push -u origin feature/device-authentication
+git push -u origin feature/webauthn-device-auth
 ```
 
 For subsequent pushes:
