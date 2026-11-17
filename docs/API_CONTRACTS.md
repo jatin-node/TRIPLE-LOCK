@@ -97,6 +97,27 @@ Possible errors:
 - `409` – Email already registered.
 - `500` – Internal server error.
 
+### Security Monitoring (Member 4)
+
+Base path: `/api/security`. **All endpoints are admin-only** (401 if not authenticated, 403 if not `ADMIN`).
+Until real authentication exists, set `MOCK_ADMIN_AUTH=true` in `backend/.env` (ignored when `NODE_ENV=production`).
+Successful responses use `{ success, message, data }`; invalid input returns `422`, unknown ids `404`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/events` | List events. Query: `userId`, `severity` (LOW/MEDIUM/HIGH/CRITICAL), `eventType`, `ip`, `from`, `to`, `limit` (1-200, default 50), `offset`. Returns `{ events, total, limit, offset }` |
+| GET | `/events/:id` | One event with `user_email` |
+| GET | `/stats?days=7` | Dashboard summary (1-90 days): `totalEvents`, `bySeverity`, `topEventTypes`, `dailyTrend[{day,total,high_critical}]`, `averageRiskScore`, `activeLockouts`, `blockedIps`, `suspendedUsers`, `failedLogins` |
+| GET | `/threats` | Live threat view: `activeLockouts`, `blockedIps`, `recentThreats` (last 24 h), `topFailingIps` |
+| GET | `/users/:id/risk` | Per-user `riskScore`, `riskLevel` (LOW/MEDIUM/HIGH/CRITICAL/UNKNOWN), `lockedUntil`, behavioural `baseline` summary, `eventsLast30Days`, `recentEvents` |
+| POST | `/users/:id/unlock` | Lift lockouts and re-activate a suspended account |
+| GET | `/blocklist` | Active blocked IPs |
+| POST | `/blocklist` | Body `{ ip, reason?, minutes? }` (omit `minutes` for permanent). An admin cannot block their own IP. Returns `201` |
+| DELETE | `/blocklist/:id` | Remove a blocked IP |
+
+**Internal functions for other modules (not HTTP)** are documented in `backend/src/middleware/README_SECURITY_USAGE.md`:
+`checkAccess`, `evaluateRisk`, `applyResponse`, `recordFailedLogin`, `recordSuccessfulLogin`, `logSecurityEvent`.
+
 ## 4. Planned API Modules
 
 The following are planned contracts, not currently implemented endpoints. Exact paths and payloads will be finalized with the responsible module owner before implementation.
@@ -106,7 +127,7 @@ The following are planned contracts, not currently implemented endpoints. Exact 
 | Authentication | Login, logout and current session |
 | Device Authentication | WebAuthn registration and authentication |
 | Additional MFA | Email OTP and TOTP enrollment and verification |
-| Security Monitoring | Security events and risk information |
+| Security Monitoring | Implemented, see section 3 |
 | Admin Console | User management and security-event investigation |
 
 ## 5. Frontend Integration Rules

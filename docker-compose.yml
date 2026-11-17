@@ -1,0 +1,23 @@
+# Local Docker database (see ../docker-compose.yml). Copy to .env for local testing.
+# Start:  docker compose up -d
+# Reset:  docker compose down -v && docker compose up -d
+# Migrations 001 + 002 run automatically on first start (alphabetical order).
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: triplelock-db
+    environment:
+      POSTGRES_USER: triplelock
+      POSTGRES_PASSWORD: triplelock_dev
+      POSTGRES_DB: triplelock
+    ports:
+      - "5433:5432"
+    volumes:
+      - triplelock_pgdata:/var/lib/postgresql/data
+      - ./backend/database/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U triplelock"]
+      interval: 5s
+      retries: 10
+volumes:
+  triplelock_pgdata:

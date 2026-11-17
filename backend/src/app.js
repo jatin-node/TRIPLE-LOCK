@@ -5,6 +5,9 @@ import cors from "cors";
 import helmet from "helmet";
 
 import authRoutes from "./routes/authRoutes.js";
+import securityRoutes from "./routes/securityRoutes.js";
+import { ipBlockCheck } from "./middleware/ipBlockCheck.js";
+import { apiRateLimiter, authRateLimiter } from "./middleware/rateLimiter.js";
 
 const app = express();
 
@@ -22,6 +25,10 @@ app.use(
 // Request parsing
 app.use(express.json({ limit: "10kb" }));
 app.use(express.urlencoded({ extended: false }));
+
+// Security monitoring middleware fails open when its database check is unavailable.
+app.use(ipBlockCheck);
+app.use(apiRateLimiter);
 
 // Root route
 app.get("/", (req, res) => {
@@ -59,7 +66,8 @@ app.get("/api/health/db", async (req, res) => {
 });
 
 // Routes here
-app.use("/api/auth", authRoutes);
+app.use("/api/auth", authRateLimiter, authRoutes);
+app.use("/api/security", securityRoutes);
 
 
 // 404 handler

@@ -169,9 +169,37 @@ Passwords are hashed using Argon2id before storage. Password hashes are never re
 - PostgreSQL hosted on Neon.
 - Native SQL queries using `pg`.
 - Initial schema: `backend/database/migrations/001_initial_schema.sql`.
+- Security monitoring schema: `backend/database/migrations/002_security_monitoring.sql`.
 - Ten tables covering users, devices, authentication, MFA, sessions, security events and recovery codes.
+- Phase 2 risk engine: settings/profile models, feature builder, explainable rules,
+  mock geo adapter, risk scoring, and unit tests under `backend/tests/security/`.
+- Phase 3 anomaly detection: baseline updater, seeded pure-JS Isolation Forest,
+  synthetic attack data, anomaly scoring, and detection-quality tests.
+
+The current Neon role is read/write only on the existing schema, so the
+compatibility implementation uses existing tables: login history comes from
+`auth_transactions`, risk events and IP block events use `security_events`,
+and Phase 2 settings use code defaults. It does not create or alter tables.
 
 The initial migration has already been applied to the shared database. Do not execute it again.
+
+For local development with the shared Neon database, copy the Neon environment
+template and replace its password placeholder:
+
+```cmd
+cd backend
+copy .env.local.example .env
+```
+
+The repository also includes [docker-compose.yml](docker-compose.yml) for an
+optional local PostgreSQL database. The remote Neon database must already have
+the numbered migrations applied by a database owner or administrator.
+
+Run the backend tests from `backend/` with:
+
+```cmd
+npm test
+```
 
 Refer to `docs/DATABASE.md` for the schema and table responsibilities.
 
@@ -210,7 +238,7 @@ Refer to `docs/TEAM_WORKFLOW.md` for detailed instructions.
 - Login and session management.
 - WebAuthn and device authentication.
 - Email OTP and TOTP.
-- Security monitoring and risk analysis.
+- Risk analysis and rule engine (Phase 2).
 - Admin console and account recovery.
 - Complete integration and security testing.
 

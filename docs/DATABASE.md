@@ -61,11 +61,27 @@ The following ownership is the agreed initial responsibility allocation. Shared 
 | `auth_transactions` | Member 1 + all module owners | Shared authentication transaction state |
 | `sessions` | Member 1 | Session creation and management |
 | `security_events` | Member 4 | Security-event recording and analysis |
+| `login_attempts`, `ip_blocklist`, `account_lockouts`, `user_risk_profiles`, `security_settings` | Member 4 | Security monitoring (migration 002) |
 | `recovery_codes` | Member 3 + Member 1 | Recovery-code verification and account recovery |
 
 **Member 5 – Admin Console:** Primarily reads and manages information through authorized backend APIs. The admin module should not independently create duplicate user, device or security-event tables.
 
 Table ownership does not imply unrestricted access. Other modules may need to read or update shared data through agreed backend services.
+
+### Security Monitoring tables (Migration 002, Member 4)
+
+`backend/database/migrations/002_security_monitoring.sql` only **adds** tables; migration 001 is unchanged.
+
+| Table | Owner | Purpose |
+|---|---|---|
+| `login_attempts` | Member 4 | Every login/MFA attempt (success or failure) for velocity and brute-force detection |
+| `ip_blocklist` | Member 4 | Blocked IPs, automatic or by an admin, with optional expiry |
+| `account_lockouts` | Member 4 | Temporary account locks (permanent suspension stays in `users.status`) |
+| `user_risk_profiles` | Member 4 | Per-user behavioural baseline used by the anomaly model |
+| `security_settings` | Member 4 | Tunable thresholds and weights (seeded with defaults) |
+
+Apply with `psql "$DATABASE_URL" -f backend/database/migrations/002_security_monitoring.sql` after coordinating with the integration lead.
+Local development database: `docker compose up -d` (see `docker-compose.yml`).
 
 ## 4. Database Development Rules
 
