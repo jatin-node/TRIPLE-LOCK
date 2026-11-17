@@ -15,6 +15,7 @@ TRIPLE-LOCK is a desktop application developed using Electron, React, TypeScript
 | Database | PostgreSQL (Neon) |
 | Database Driver | `pg` (Native SQL) |
 | Password Hashing | Argon2id (`@node-rs/argon2`) |
+| Device Authentication | WebAuthn passkeys (`@simplewebauthn/server`) |
 
 ## Project Structure
 
@@ -99,6 +100,8 @@ FRONTEND_URL=http://127.0.0.1:5173
 DATABASE_URL=YOUR_NEON_CONNECTION_STRING
 ```
 
+`FRONTEND_URL` must match the address serving the frontend, including its port. The Vite development server normally uses port `5173`; if it starts on another port, update `FRONTEND_URL` to that origin and restart the backend.
+
 **Frontend:**
 
 ```cmd
@@ -163,6 +166,11 @@ Base URL: `http://127.0.0.1:5000/api`
 | POST | `/auth/register` | Register a new user |
 | POST | `/auth/login` | Verify password and begin MFA or MFA enrollment |
 | POST | `/auth/complete` | Finish verified login and set a secure session cookie |
+| POST | `/auth/device/register/options` | Create WebAuthn enrollment options after password verification |
+| POST | `/auth/device/register/verify` | Verify and save a device passkey |
+| POST | `/auth/device/authenticate/options` | Create options for device verification during MFA login |
+| POST | `/auth/device/authenticate/verify` | Verify a device passkey during MFA login |
+| POST | `/auth/device/passwordless/options` | Start passwordless device sign-in using the account email |
 | GET | `/auth/me` | Return the current signed-in user |
 | POST | `/auth/logout` | Revoke the current session |
 | POST | `/mfa/email-otp/send` | Send an email verification code for an active authentication transaction |
@@ -173,6 +181,10 @@ Base URL: `http://127.0.0.1:5000/api`
 | POST | `/mfa/recovery/verify` | Consume a one-time recovery code during login |
 
 Passwords are hashed using Argon2id before storage. Password hashes are never returned in API responses.
+
+### Device PIN and Passkeys
+
+Users can register a device passkey during MFA setup, then use **Device PIN or biometrics** as an MFA factor or as a passwordless sign-in option. The browser and operating system handle the device verification prompt; TRIPLE-LOCK never collects or stores the device PIN, fingerprint, or face data. Device verification requires a supported browser and a secure context such as `localhost` or `127.0.0.1` during local development.
 
 ## Database
 
@@ -216,10 +228,10 @@ Refer to `docs/TEAM_WORKFLOW.md` for detailed instructions.
 - User registration API.
 - Duplicate-email handling.
 - Login and session management with transaction-bound MFA enrollment and verification.
-- Member 3 (Hrishita): email OTP, RFC 6238 TOTP, replay protection and recovery codes; implementation pushed on `feature/email-otp-totp-hrishita` for review.
+- Email OTP registration and login verification, RFC 6238 TOTP, replay protection and recovery codes.
+- WebAuthn device passkey enrollment, device PIN/biometric verification and passwordless device sign-in.
 
 **Pending:**
-- WebAuthn and device authentication.
 - Security monitoring and risk analysis.
 - Admin console and account recovery.
 - Jatin's review and merge/integration of the Member 3 branch.
