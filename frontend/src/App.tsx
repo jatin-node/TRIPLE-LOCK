@@ -10,9 +10,10 @@ import MfaChallenge, { type MfaFactor } from './components/MfaChallenge'
 
 import { ShieldCheck, X } from 'lucide-react'
 import api from './services/api'
+import { signInWithDevicePasskey } from './services/devicePasskey'
 
 type AuthMode = 'login' | 'register'
-type AuthResult = 'success' | 'failure' | null
+type AuthResult = 'success' | 'failure' | 'email-verified' | null
 
 function App() {
   const [mode, setMode] = useState<AuthMode>('login')
@@ -26,6 +27,7 @@ function App() {
   const [availableFactors, setAvailableFactors] = useState<MfaFactor[]>([])
   const [mfaSetupTransactionId, setMfaSetupTransactionId] = useState('')
   const [registrationTransactionId, setRegistrationTransactionId] = useState('')
+  const [emailVerificationTransactionId, setEmailVerificationTransactionId] = useState('')
 
   // Restore an existing authenticated session when the app starts.
   useEffect(() => {
@@ -79,7 +81,9 @@ function App() {
     try {
       const response = await api.post('/auth/login', { email, password })
 
-      if (response.data.data.requiresMfa) {
+      if (response.data.data.requiresEmailVerification) {
+        setEmailVerificationTransactionId(response.data.data.authTransactionId)
+      } else if (response.data.data.requiresMfa) {
         setMfaTransactionId(response.data.data.authTransactionId)
         setAvailableFactors(response.data.data.availableFactors || [])
       } else if (response.data.data.requiresMfaSetup) {
@@ -93,6 +97,19 @@ function App() {
           ? getApiErrorMessage(err)
           : 'Unable to sign in.'
       )
+    } finally {
+      setIsAuthenticating(false)
+    }
+  }
+
+  async function handleDeviceLogin(email: string) {
+    setError('')
+    setIsAuthenticating(true)
+    try {
+      await signInWithDevicePasskey(email)
+      setResult('success')
+    } catch (err) {
+      setError(axios.isAxiosError(err) ? getApiErrorMessage(err) : err instanceof Error ? err.message : 'Unable to sign in with this device.')
     } finally {
       setIsAuthenticating(false)
     }
@@ -144,6 +161,7 @@ function App() {
     })
 
     setMfaSetupTransactionId('')
+    setEmailVerificationTransactionId('')
     setResult('success')
   }
 
@@ -151,6 +169,7 @@ function App() {
     setResult(null)
     setError('')
     setRegistrationTransactionId('')
+    setEmailVerificationTransactionId('')
     setMfaTransactionId('')
     setAvailableFactors([])
     setMfaSetupTransactionId('')
@@ -164,6 +183,7 @@ function App() {
     setAvailableFactors([])
     setMfaSetupTransactionId('')
     setRegistrationTransactionId('')
+    setEmailVerificationTransactionId('')
   }
 
   // Wait until the existing session has been checked.
@@ -183,13 +203,15 @@ function App() {
         {result ? (
           <div className="result-panel">
             <div className={`result-icon ${result}`}>
-              {result === 'success'
+              {result === 'success' || result === 'email-verified'
                 ? <ShieldCheck size={30} />
                 : <X size={30} />}
             </div>
 
             <h2>
-              {result === 'success'
+              {result === 'email-verified'
+                ? 'Email verified'
+                : result === 'success'
                 ? mode === 'login'
                   ? 'Authentication successful'
                   : 'Registration successful'
@@ -197,7 +219,9 @@ function App() {
             </h2>
 
             <p>
-              {result === 'success'
+              {result === 'email-verified'
+                ? 'Your email is verified. Sign in with your email and password to continue.'
+                : result === 'success'
                 ? mode === 'register'
                   ? 'Your account has been created successfully.'
                   : 'Your verification process has been completed.'
@@ -208,12 +232,23 @@ function App() {
               className="primary-button"
               onClick={reset}
             >
-              {result === 'success' ? 'Close' : 'Try again'}
+              {result === 'email-verified' ? 'Back to sign in' : result === 'success' ? 'Close' : 'Try again'}
             </button>
           </div>
+        ) : mode === 'login' && emailVerificationTransactionId ? (
+          <MfaSetup
+            authTransactionId={emailVerificationTransactionId}
+            allowedMethods={['email']}
+            verificationOnly
+            onComplete={() => {
+              setEmailVerificationTransactionId('')
+              setResult('email-verified')
+            }}
+          />
         ) : mode === 'login' && mfaSetupTransactionId ? (
           <MfaSetup
             authTransactionId={mfaSetupTransactionId}
+            enableDevicePasskey
             onComplete={finishMfaSetup}
           />
         ) : mode === 'login' && mfaTransactionId ? (
@@ -225,6 +260,7 @@ function App() {
         ) : mode === 'login' ? (
           <Login
             onAuthenticate={handleLogin}
+            onDeviceAuthenticate={handleDeviceLogin}
             onRegister={() => switchMode('register')}
             error={error}
             loading={isAuthenticating}

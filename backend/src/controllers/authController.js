@@ -1,6 +1,13 @@
 import { registerUser } from "../services/userService.js";
 import { completeLogin, getSessionUser, login, logout } from "../services/authService.js";
 import pool from "../config/database.js";
+import {
+  createDeviceAuthenticationOptions,
+  createPasswordlessDeviceOptions,
+  createDeviceRegistrationOptions,
+  verifyDeviceAuthentication,
+  verifyDeviceRegistration,
+} from "../services/webauthnService.js";
 
 const sessionCookie = "triple_lock_session";
 const readCookie = (req, name) => {
@@ -20,7 +27,7 @@ export const startLogin = async (req, res, next) => {
   try {
     const result = await login(req.body || {}, req);
     if (result.sessionToken) setSessionCookie(res, result.sessionToken);
-    return res.status(200).json({ success: true, message: result.requiresMfa ? "Complete additional verification" : result.requiresMfaSetup ? "Set up a verification method" : "Signed in", data: { requiresMfa: result.requiresMfa, requiresMfaSetup: Boolean(result.requiresMfaSetup), ...(result.authTransactionId ? { authTransactionId: result.authTransactionId } : {}), ...(result.availableFactors ? { availableFactors: result.availableFactors } : {}) } });
+    return res.status(200).json({ success: true, message: result.requiresEmailVerification ? "Verify your email" : result.requiresMfa ? "Complete additional verification" : result.requiresMfaSetup ? "Set up a verification method" : "Signed in", data: { requiresEmailVerification: Boolean(result.requiresEmailVerification), requiresMfa: result.requiresMfa, requiresMfaSetup: Boolean(result.requiresMfaSetup), ...(result.authTransactionId ? { authTransactionId: result.authTransactionId } : {}), ...(result.availableFactors ? { availableFactors: result.availableFactors } : {}) } });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
     next(error);
@@ -32,6 +39,56 @@ export const finishLogin = async (req, res, next) => {
     const { sessionToken } = await completeLogin(req.body?.authTransactionId, req);
     setSessionCookie(res, sessionToken);
     return res.status(200).json({ success: true, message: "Signed in", data: { authenticated: true } });
+  } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
+    next(error);
+  }
+};
+
+export const deviceRegistrationOptions = async (req, res, next) => {
+  try {
+    const options = await createDeviceRegistrationOptions(req.body?.authTransactionId);
+    return res.status(200).json({ success: true, data: options });
+  } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
+    next(error);
+  }
+};
+
+export const verifyDeviceRegistrationResponse = async (req, res, next) => {
+  try {
+    const result = await verifyDeviceRegistration(req.body?.authTransactionId, req.body?.response);
+    return res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
+    next(error);
+  }
+};
+
+export const deviceAuthenticationOptions = async (req, res, next) => {
+  try {
+    const options = await createDeviceAuthenticationOptions(req.body?.authTransactionId);
+    return res.status(200).json({ success: true, data: options });
+  } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
+    next(error);
+  }
+};
+
+export const passwordlessDeviceOptions = async (req, res, next) => {
+  try {
+    const { authTransactionId, options } = await createPasswordlessDeviceOptions(req.body?.email, req);
+    return res.status(200).json({ success: true, data: { authTransactionId, options } });
+  } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
+    next(error);
+  }
+};
+
+export const verifyDeviceAuthenticationResponse = async (req, res, next) => {
+  try {
+    const result = await verifyDeviceAuthentication(req.body?.authTransactionId, req.body?.response);
+    return res.status(200).json({ success: true, data: result });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
     next(error);

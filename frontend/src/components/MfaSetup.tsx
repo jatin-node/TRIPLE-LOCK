@@ -1,18 +1,21 @@
 import { useState } from 'react'
 import axios from 'axios'
-import { ArrowRight, Mail, Smartphone } from 'lucide-react'
+import { ArrowRight, LockKeyhole, Mail, Smartphone } from 'lucide-react'
 import api from '../services/api'
 import { getApiErrorMessage } from '../services/apiError'
+import { enrollDevicePasskey } from '../services/devicePasskey'
 
 interface MfaSetupProps {
   authTransactionId: string
   onComplete: () => void | Promise<void>
   allowedMethods?: Method[]
+  verificationOnly?: boolean
+  enableDevicePasskey?: boolean
 }
 
-type Method = 'email' | 'totp'
+type Method = 'email' | 'totp' | 'device'
 
-function MfaSetup({ authTransactionId, onComplete, allowedMethods = ['email', 'totp'] }: MfaSetupProps) {
+function MfaSetup({ authTransactionId, onComplete, allowedMethods = ['email', 'totp'], verificationOnly = false, enableDevicePasskey = false }: MfaSetupProps) {
   const [method, setMethod] = useState<Method>(allowedMethods[0] || 'email')
   const [code, setCode] = useState('')
   const [totpUri, setTotpUri] = useState('')
@@ -46,6 +49,20 @@ function MfaSetup({ authTransactionId, onComplete, allowedMethods = ['email', 't
       setNotice(`A verification code was sent to ${response.data.data.destination}.`)
     } catch (err) {
       setError(axios.isAxiosError(err) ? getApiErrorMessage(err) : 'Unable to send the verification code.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function setupDevicePasskey() {
+    setError('')
+    setLoading(true)
+    try {
+      await enrollDevicePasskey(authTransactionId)
+      setNotice('Device passkey added. Your device may use its PIN, fingerprint, or face verification.')
+      await onComplete()
+    } catch (err) {
+      setError(axios.isAxiosError(err) ? getApiErrorMessage(err) : err instanceof Error ? err.message : 'Unable to set up device verification.')
     } finally {
       setLoading(false)
     }
@@ -99,15 +116,20 @@ function MfaSetup({ authTransactionId, onComplete, allowedMethods = ['email', 't
   return (
     <section className="mfa-setup" aria-labelledby="mfa-title">
       <div className="eyebrow">TRIPLE-LOCK · MULTI-FACTOR AUTHENTICATION</div>
-      <h1 id="mfa-title">Set up a verification method</h1>
-      <p className="subtitle">Choose how you want to add a second layer of protection.</p>
+      <h1 id="mfa-title">{verificationOnly ? 'Verify your email' : 'Set up a verification method'}</h1>
+      <p className="subtitle">{verificationOnly ? 'Confirm your email address to continue signing in.' : 'Choose how you want to add a second layer of protection.'}</p>
 
       <div className="mfa-methods" role="group" aria-label="Verification method">
         {allowedMethods.includes('email') && <button type="button" className={`mfa-method ${method === 'email' ? 'selected' : ''}`} onClick={() => selectMethod('email')}><Mail size={19} /> Email code</button>}
         {allowedMethods.includes('totp') && <button type="button" className={`mfa-method ${method === 'totp' ? 'selected' : ''}`} onClick={() => selectMethod('totp')}><Smartphone size={19} /> Authenticator app</button>}
+        {enableDevicePasskey && <button type="button" className={`mfa-method ${method === 'device' ? 'selected' : ''}`} onClick={() => selectMethod('device')}><LockKeyhole size={19} /> Device PIN or biometrics</button>}
       </div>
 
-      {method === 'email' ? (
+      {method === 'device' ? (
+        <button className="primary-button" type="button" disabled={loading} onClick={setupDevicePasskey}>
+          {loading ? 'Setting up device…' : 'Set up device verification'} {!loading && <ArrowRight size={17} />}
+        </button>
+      ) : method === 'email' ? (
         <button className="primary-button" type="button" disabled={loading} onClick={sendEmailCode}>
           {loading ? 'Sending code…' : 'Send email code'} {!loading && <ArrowRight size={17} />}
         </button>
@@ -135,7 +157,7 @@ function MfaSetup({ authTransactionId, onComplete, allowedMethods = ['email', 't
           <button className="primary-button" type="button" disabled={loading} onClick={completeSetup}>{loading ? 'Finishing…' : 'I saved my codes'}</button>
         </div>
       )}
-      {emailVerified && recoveryCodes.length === 0 && <button className="primary-button" type="button" disabled={loading} onClick={completeSetup}>{loading ? 'Finishing…' : 'Continue'}</button>}
+      {emailVerified && recoveryCodes.length === 0 && <button className="primary-button" type="button" disabled={loading} onClick={completeSetup}>{loading ? 'Finishing…' : verificationOnly ? 'Back to sign in' : 'Continue'}</button>}
       {!emailVerified && recoveryCodes.length === 0 && (method === 'email' ? notice : totpUri) && (
         <form onSubmit={verifyCode}>
           <label htmlFor="mfa-code">Six-digit code</label>

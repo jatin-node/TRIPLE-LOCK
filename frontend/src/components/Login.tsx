@@ -5,6 +5,7 @@ import PasswordField from './PasswordField'
 
 interface LoginProps {
   onAuthenticate: (email: string, password: string) => Promise<void>
+  onDeviceAuthenticate: (email: string) => Promise<void>
   onRegister: () => void
   error: string
   loading: boolean
@@ -12,6 +13,7 @@ interface LoginProps {
 
 function Login({
   onAuthenticate,
+  onDeviceAuthenticate,
   onRegister,
   error,
   loading,
@@ -57,6 +59,10 @@ function Login({
           {loading ? 'Signing in…' : 'Authenticate'} {!loading && <ArrowRight size={17} />}
         </button>
       </form>
+
+      <button className="mfa-method device-login-button" type="button" disabled={loading || !email.trim()} onClick={() => void onDeviceAuthenticate(email)}>
+        Use device PIN or biometrics
+      </button>
 
       <p className="switch-mode">
         New to TRIPLE-LOCK?{' '}

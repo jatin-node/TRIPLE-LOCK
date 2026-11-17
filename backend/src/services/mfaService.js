@@ -137,7 +137,8 @@ export const sendEmailOtp = async (transactionId) => {
 
   const recent = await pool.query(
     `SELECT 1 FROM otp_challenges
-     WHERE auth_transaction_id = $1 AND purpose = $2 AND created_at > NOW() - INTERVAL '60 seconds'`,
+     WHERE auth_transaction_id = $1 AND purpose = $2 AND consumed_at IS NULL
+       AND created_at > NOW() - INTERVAL '60 seconds'`,
     [transactionId, tx.purpose],
   );
   if (recent.rowCount) throw createError("Please wait before requesting another code", 429);

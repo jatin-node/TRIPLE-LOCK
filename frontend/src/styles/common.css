@@ -259,6 +259,12 @@
   background: #4778c822;
 }
 
+.device-login-button {
+  width: 100%;
+  margin-top: 12px;
+  font-size: 14px;
+}
+
 .mfa-setup h1 {
   margin: 16px 0 8px;
   text-align: center;

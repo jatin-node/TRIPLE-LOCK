@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import axios from 'axios'
-import { ArrowRight, KeyRound, Mail, Smartphone } from 'lucide-react'
+import { ArrowRight, KeyRound, LockKeyhole, Mail, Smartphone } from 'lucide-react'
 import api from '../services/api'
 import { getApiErrorMessage } from '../services/apiError'
+import { verifyDevicePasskey } from '../services/devicePasskey'
 
-export type MfaFactor = 'email' | 'totp' | 'recovery'
+export type MfaFactor = 'email' | 'totp' | 'recovery' | 'device'
 
 interface MfaChallengeProps {
   authTransactionId: string
@@ -42,6 +43,7 @@ function MfaChallenge({ authTransactionId, onComplete, availableFactors }: MfaCh
         email: '/mfa/email-otp/verify',
         totp: '/mfa/totp/verify',
         recovery: '/mfa/recovery/verify',
+        device: '/auth/device/authenticate/verify',
       }
       await api.post(endpoints[factor], { authTransactionId, code })
       setFactorVerified(true)
@@ -60,6 +62,19 @@ function MfaChallenge({ authTransactionId, onComplete, availableFactors }: MfaCh
       await onComplete()
     } catch (err) {
       setError(axios.isAxiosError(err) ? getApiErrorMessage(err) : 'Unable to complete sign in.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function verifyDevice() {
+    setLoading(true)
+    setError('')
+    try {
+      await verifyDevicePasskey(authTransactionId)
+      await onComplete()
+    } catch (err) {
+      setError(axios.isAxiosError(err) ? getApiErrorMessage(err) : err instanceof Error ? err.message : 'Device verification failed.')
     } finally {
       setLoading(false)
     }
@@ -84,10 +99,12 @@ function MfaChallenge({ authTransactionId, onComplete, availableFactors }: MfaCh
         {availableFactors.includes('totp') && <button type="button" className={`mfa-method ${factor === 'totp' ? 'selected' : ''}`} onClick={() => choose('totp')}><Smartphone size={19} /> Authenticator</button>}
         {availableFactors.includes('email') && <button type="button" className={`mfa-method ${factor === 'email' ? 'selected' : ''}`} onClick={() => choose('email')}><Mail size={19} /> Email code</button>}
         {availableFactors.includes('recovery') && <button type="button" className={`mfa-method ${factor === 'recovery' ? 'selected' : ''}`} onClick={() => choose('recovery')}><KeyRound size={19} /> Recovery code</button>}
+        {availableFactors.includes('device') && <button type="button" className={`mfa-method ${factor === 'device' ? 'selected' : ''}`} onClick={() => choose('device')}><LockKeyhole size={19} /> Device PIN or biometrics</button>}
       </div>
+      {factor === 'device' && <button className="primary-button" type="button" disabled={loading} onClick={verifyDevice}>{loading ? 'Waiting for your device…' : 'Verify with device'} {!loading && <ArrowRight size={17} />}</button>}
       {factor === 'email' && <button className="primary-button" type="button" disabled={loading} onClick={sendEmailCode}>{loading ? 'Sending…' : 'Send email code'} {!loading && <ArrowRight size={17} />}</button>}
       {notice && <p className="mfa-notice" role="status">{notice}</p>}
-      <form onSubmit={verify}>
+      {factor !== 'device' && <form onSubmit={verify}>
         <label htmlFor="mfa-challenge-code">{isRecovery ? 'Recovery code' : 'Six-digit code'}</label>
         <input
           id="mfa-challenge-code"
@@ -100,7 +117,7 @@ function MfaChallenge({ authTransactionId, onComplete, availableFactors }: MfaCh
           required
         />
         <button className="primary-button" type="submit" disabled={loading || code.length !== codeLength}>{loading ? 'Verifying…' : 'Verify and continue'} {!loading && <ArrowRight size={17} />}</button>
-      </form>
+      </form>}
       {factorVerified && <button className="primary-button" type="button" disabled={loading} onClick={continueLogin}>{loading ? 'Finishing…' : 'Continue sign in'} {!loading && <ArrowRight size={17} />}</button>}
       {error && <p className="inline-error" role="alert">{error}</p>}
     </section>

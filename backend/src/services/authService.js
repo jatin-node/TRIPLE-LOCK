@@ -29,22 +29,33 @@ export const login = async ({ email, password }, request) => {
   if (!user || !passwordValid || user.status !== "ACTIVE") {
     throw createError("Email or password is incorrect", 401);
   }
-  if (!user.email_verified_at) throw createError("Verify your email before signing in", 403);
+  if (!user.email_verified_at) {
+    const verification = await pool.query(
+      `INSERT INTO auth_transactions (user_id, purpose, status, password_verified_at, required_factors, ip_address, user_agent, expires_at)
+       VALUES ($1, 'REGISTRATION', 'PENDING', NOW(), $2, $3, $4, NOW() + INTERVAL '10 minutes')
+       RETURNING id`,
+      [user.id, ["EMAIL_OTP"], request.ip || null, request.get("user-agent") || null],
+    );
+    return { requiresEmailVerification: true, authTransactionId: verification.rows[0].id };
+  }
 
   const methods = await pool.query(
     "SELECT type FROM mfa_methods WHERE user_id = $1 AND enabled = TRUE",
     [user.id],
   );
-  const purpose = methods.rowCount ? "LOGIN" : "MFA_ENROLLMENT";
+  const deviceCredentials = await pool.query("SELECT 1 FROM webauthn_credentials WHERE user_id = $1 LIMIT 1", [user.id]);
+  const hasMfa = methods.rowCount > 0 || deviceCredentials.rowCount > 0;
+  const purpose = hasMfa ? "LOGIN" : "MFA_ENROLLMENT";
   const transaction = await pool.query(
     `INSERT INTO auth_transactions (user_id, purpose, status, password_verified_at, required_factors, ip_address, user_agent, expires_at)
      VALUES ($1, $2, 'PENDING', NOW(), $3, $4, $5, NOW() + INTERVAL '10 minutes')
      RETURNING id, user_id, required_factors`,
-    [user.id, purpose, methods.rowCount ? ["MFA"] : ["MFA_SETUP"], request.ip || null, request.get("user-agent") || null],
+    [user.id, purpose, hasMfa ? ["MFA"] : ["MFA_SETUP"], request.ip || null, request.get("user-agent") || null],
   );
   const authTransaction = transaction.rows[0];
-  if (methods.rowCount) {
+  if (hasMfa) {
     const availableFactors = methods.rows.map(({ type }) => type === "TOTP" ? "totp" : "email");
+    if (deviceCredentials.rowCount) availableFactors.push("device");
     if (availableFactors.includes("totp")) {
       const recovery = await pool.query("SELECT 1 FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL LIMIT 1", [user.id]);
       if (recovery.rowCount) availableFactors.push("recovery");
@@ -71,7 +82,7 @@ export const completeLogin = async (transactionId, request) => {
     if (!transaction || new Date(transaction.expires_at) <= new Date() || transaction.user_status !== "ACTIVE") {
       throw createError("Authentication transaction is invalid or expired", 401);
     }
-    if ((transaction.required_factors.includes("MFA") || transaction.required_factors.includes("MFA_SETUP")) && !transaction.mfa_verified_at) {
+    if ((transaction.required_factors.includes("MFA") || transaction.required_factors.includes("MFA_SETUP") || transaction.required_factors.includes("WEBAUTHN")) && !transaction.mfa_verified_at) {
       throw createError("Complete multi-factor verification first", 401);
     }
     const sessionToken = await createSession(client, transaction, request);
