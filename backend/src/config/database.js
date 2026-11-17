@@ -1,7 +1,10 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import pg from "pg";
+import { fileURLToPath } from "node:url";
 
 const { Pool } = pg;
+
+dotenv.config({ path: fileURLToPath(new URL("../../.env", import.meta.url)) });
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,

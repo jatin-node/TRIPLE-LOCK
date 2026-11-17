@@ -114,6 +114,8 @@ Existing initial migration:
 backend/database/migrations/001_initial_schema.sql
 ```
 
+The MFA module uses only the existing schema. Recovery codes are stored as HMAC hashes in `recovery_codes` and marked used on redemption. The existing `mfa_methods.updated_at` column tracks the last accepted TOTP time window. No new migration is required.
+
 Rules for future changes:
 
 1. Discuss the proposed change with the integration lead.

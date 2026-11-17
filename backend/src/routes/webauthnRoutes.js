@@ -1,0 +1,11 @@
+import {Router} from "express";
+import {requireAuth} from "../middleware/authenticate.js";
+import * as c from "../controllers/webauthnController.js";
+const r=Router();
+r.post("/register/options",requireAuth,c.regOptions);
+r.post("/register/verify",requireAuth,c.regVerify);
+r.post("/login/options",c.authOptions);
+r.post("/login/verify",c.authVerify);
+r.get("/credentials",requireAuth,c.list);
+r.delete("/credentials/:id",requireAuth,c.remove);
+export default r;
