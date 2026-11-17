@@ -161,6 +161,16 @@ Base URL: `http://127.0.0.1:5000/api`
 | GET | `/health` | Backend health check |
 | GET | `/health/db` | Database connection check |
 | POST | `/auth/register` | Register a new user |
+| POST | `/auth/login` | Verify password and begin MFA or MFA enrollment |
+| POST | `/auth/complete` | Finish verified login and set a secure session cookie |
+| GET | `/auth/me` | Return the current signed-in user |
+| POST | `/auth/logout` | Revoke the current session |
+| POST | `/mfa/email-otp/send` | Send an email verification code for an active authentication transaction |
+| POST | `/mfa/email-otp/verify` | Verify an email code |
+| POST | `/mfa/totp/enroll` | Begin authenticator app enrollment |
+| POST | `/mfa/totp/enroll/verify` | Verify and enable TOTP |
+| POST | `/mfa/totp/verify` | Verify TOTP during login |
+| POST | `/mfa/recovery/verify` | Consume a one-time recovery code during login |
 
 Passwords are hashed using Argon2id before storage. Password hashes are never returned in API responses.
 
@@ -205,11 +215,12 @@ Refer to `docs/TEAM_WORKFLOW.md` for detailed instructions.
 - Argon2id password hashing.
 - User registration API.
 - Duplicate-email handling.
+- Transaction-bound email OTP verification and RFC 6238 TOTP enrollment/verification.
 
 **Pending:**
 - Login and session management.
 - WebAuthn and device authentication.
-- Email OTP and TOTP.
+- Integration of the new MFA routes with the core login and authenticated enrollment flows.
 - Security monitoring and risk analysis.
 - Admin console and account recovery.
 - Complete integration and security testing.

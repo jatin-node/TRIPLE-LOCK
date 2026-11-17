@@ -9,6 +9,7 @@ interface PasswordFieldProps {
   onChange: (value: string) => void
   placeholder?: string
   autoComplete?: string
+  minLength?: number
 }
 
 function PasswordField({
@@ -17,7 +18,8 @@ function PasswordField({
   value,
   onChange,
   placeholder = 'At least 8 characters',
-  autoComplete = 'current-password'
+  autoComplete = 'current-password',
+  minLength,
 }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false)
 
@@ -33,6 +35,7 @@ function PasswordField({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           autoComplete={autoComplete}
+          minLength={minLength}
           required
         />
 
