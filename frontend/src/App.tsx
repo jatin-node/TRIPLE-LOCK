@@ -1,12 +1,15 @@
 
 import { useState } from 'react'
 import axios from 'axios'
+import { startAuthentication } from '@simplewebauthn/browser'
 import { getApiErrorMessage } from './services/apiError'
 
 import Login from './components/Login'
 import Register from './components/Register'
 import MfaSetup from './components/MfaSetup'
 import MfaChallenge, { type MfaFactor } from './components/MfaChallenge'
+import VerificationModal from './components/VerificationModal'
+import FaceCredentialSetup from './components/FaceCredentialSetup'
 
 import { ShieldCheck, X } from 'lucide-react'
 import api from './services/api'
@@ -24,6 +27,57 @@ function App() {
   const [availableFactors, setAvailableFactors] = useState<MfaFactor[]>([])
   const [mfaSetupTransactionId, setMfaSetupTransactionId] = useState('')
   const [registrationTransactionId, setRegistrationTransactionId] = useState('')
+  const [faceScanEmail, setFaceScanEmail] = useState('')
+  const [isFaceScanning, setIsFaceScanning] = useState(false)
+  const [faceScanError, setFaceScanError] = useState('')
+  const [registrationFaceSetupId, setRegistrationFaceSetupId] = useState('')
+
+  function openFaceScan(email: string) {
+    if (!email.trim()) {
+      setError('Enter your email address before using face or device verification.')
+      return
+    }
+
+    setError('')
+    setFaceScanError('')
+    setFaceScanEmail(email.trim())
+  }
+
+  async function completeFaceScan() {
+    setFaceScanError('')
+    setIsFaceScanning(true)
+
+    try {
+      if (!window.PublicKeyCredential) {
+        throw new Error('This browser does not support device verification.')
+      }
+
+      const optionsResponse = await api.post('/webauthn/face-scan/options', {
+        email: faceScanEmail,
+      })
+      const { authTransactionId, options } = optionsResponse.data.data
+      const credential = await startAuthentication({ optionsJSON: options })
+
+      await api.post('/webauthn/face-scan/verify', {
+        authTransactionId,
+        response: credential,
+      })
+      await api.post('/auth/complete', { authTransactionId })
+
+      setFaceScanEmail('')
+      setResult('success')
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        setFaceScanError('Device verification was cancelled or timed out.')
+      } else if (err instanceof Error && !axios.isAxiosError(err)) {
+        setFaceScanError(err.message)
+      } else {
+        setFaceScanError(getApiErrorMessage(err))
+      }
+    } finally {
+      setIsFaceScanning(false)
+    }
+  }
 
   async function handleLogin(email: string, password: string) {
     setError('')
@@ -95,6 +149,8 @@ function App() {
   async function finishMfaSetup() {
     await api.post('/auth/complete', { authTransactionId: mfaSetupTransactionId })
     setMfaSetupTransactionId('')
+    setFaceScanEmail('')
+    setFaceScanError('')
     setResult('success')
   }
 
@@ -102,6 +158,9 @@ function App() {
     setResult(null)
     setError('')
     setRegistrationTransactionId('')
+    setRegistrationFaceSetupId('')
+    setFaceScanEmail('')
+    setFaceScanError('')
     setMfaTransactionId('')
     setAvailableFactors([])
     setMfaSetupTransactionId('')
@@ -123,6 +182,7 @@ function App() {
     setAvailableFactors([])
     setMfaSetupTransactionId('')
     setRegistrationTransactionId('')
+    setRegistrationFaceSetupId('')
   }
 
   return (
@@ -170,12 +230,26 @@ function App() {
         ) : mode === 'login' ? (
           <Login
             onAuthenticate={handleLogin}
+            onFaceScan={openFaceScan}
             onRegister={() => switchMode('register')}
             error={error}
             loading={isAuthenticating}
           />
+        ) : registrationFaceSetupId ? (
+          <FaceCredentialSetup
+            authTransactionId={registrationFaceSetupId}
+            onComplete={() => {
+              setRegistrationFaceSetupId('')
+              setRegistrationTransactionId('')
+              setResult('success')
+            }}
+          />
         ) : registrationTransactionId ? (
-          <MfaSetup authTransactionId={registrationTransactionId} allowedMethods={['email']} onComplete={() => { setRegistrationTransactionId(''); setResult('success') }} />
+          <MfaSetup
+            authTransactionId={registrationTransactionId}
+            allowedMethods={['email']}
+            onComplete={() => setRegistrationFaceSetupId(registrationTransactionId)}
+          />
         ) : (
           <Register
             onRegister={handleRegister}
@@ -185,6 +259,20 @@ function App() {
           />
         )}
       </section>
+
+      {faceScanEmail && (
+        <VerificationModal
+          onVerify={completeFaceScan}
+          onClose={() => {
+            if (!isFaceScanning) {
+              setFaceScanEmail('')
+              setFaceScanError('')
+            }
+          }}
+          error={faceScanError}
+          loading={isFaceScanning}
+        />
+      )}
 
     </main>
   )
