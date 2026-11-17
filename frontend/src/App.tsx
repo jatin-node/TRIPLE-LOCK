@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { getApiErrorMessage } from './services/apiError'
 
@@ -20,10 +20,46 @@ function App() {
   const [error, setError] = useState('')
   const [isRegistering, setIsRegistering] = useState(false)
   const [isAuthenticating, setIsAuthenticating] = useState(false)
+  const [isCheckingSession, setIsCheckingSession] = useState(true)
+
   const [mfaTransactionId, setMfaTransactionId] = useState('')
   const [availableFactors, setAvailableFactors] = useState<MfaFactor[]>([])
   const [mfaSetupTransactionId, setMfaSetupTransactionId] = useState('')
   const [registrationTransactionId, setRegistrationTransactionId] = useState('')
+
+  // Restore an existing authenticated session when the app starts.
+  useEffect(() => {
+    let isMounted = true
+
+    async function restoreSession() {
+      try {
+        const response = await api.get('/auth/me')
+
+        if (isMounted && response.data.success) {
+          setMode('login')
+          setResult('success')
+        }
+      } catch (err) {
+        if (
+          axios.isAxiosError(err) &&
+          err.response?.status !== 401 &&
+          isMounted
+        ) {
+          console.error('Session restoration failed:', err.message)
+        }
+      } finally {
+        if (isMounted) {
+          setIsCheckingSession(false)
+        }
+      }
+    }
+
+    restoreSession()
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   async function handleLogin(email: string, password: string) {
     setError('')
@@ -39,16 +75,24 @@ function App() {
     }
 
     setIsAuthenticating(true)
+
     try {
       const response = await api.post('/auth/login', { email, password })
+
       if (response.data.data.requiresMfa) {
         setMfaTransactionId(response.data.data.authTransactionId)
         setAvailableFactors(response.data.data.availableFactors || [])
+      } else if (response.data.data.requiresMfaSetup) {
+        setMfaSetupTransactionId(response.data.data.authTransactionId)
+      } else {
+        setResult('success')
       }
-      else if (response.data.data.requiresMfaSetup) setMfaSetupTransactionId(response.data.data.authTransactionId)
-      else setResult('success')
     } catch (err) {
-      setError(axios.isAxiosError(err) ? getApiErrorMessage(err) : 'Unable to sign in.')
+      setError(
+        axios.isAxiosError(err)
+          ? getApiErrorMessage(err)
+          : 'Unable to sign in.'
+      )
     } finally {
       setIsAuthenticating(false)
     }
@@ -76,7 +120,6 @@ function App() {
     } catch (err) {
       if (axios.isAxiosError(err)) {
         const serverMessage = err.response?.data?.message
-
         setError(serverMessage || getApiErrorMessage(err))
       } else {
         setError('An unexpected error occurred.')
@@ -87,13 +130,19 @@ function App() {
   }
 
   async function finishMfa() {
-    await api.post('/auth/complete', { authTransactionId: mfaTransactionId })
+    await api.post('/auth/complete', {
+      authTransactionId: mfaTransactionId,
+    })
+
     setMfaTransactionId('')
     setResult('success')
   }
 
   async function finishMfaSetup() {
-    await api.post('/auth/complete', { authTransactionId: mfaSetupTransactionId })
+    await api.post('/auth/complete', {
+      authTransactionId: mfaSetupTransactionId,
+    })
+
     setMfaSetupTransactionId('')
     setResult('success')
   }
@@ -115,6 +164,17 @@ function App() {
     setAvailableFactors([])
     setMfaSetupTransactionId('')
     setRegistrationTransactionId('')
+  }
+
+  // Wait until the existing session has been checked.
+  if (isCheckingSession) {
+    return (
+      <main className="app-shell">
+        <section className="auth-card">
+          <p className="subtitle">Checking your authentication session...</p>
+        </section>
+      </main>
+    )
   }
 
   return (
@@ -152,9 +212,16 @@ function App() {
             </button>
           </div>
         ) : mode === 'login' && mfaSetupTransactionId ? (
-          <MfaSetup authTransactionId={mfaSetupTransactionId} onComplete={finishMfaSetup} />
+          <MfaSetup
+            authTransactionId={mfaSetupTransactionId}
+            onComplete={finishMfaSetup}
+          />
         ) : mode === 'login' && mfaTransactionId ? (
-          <MfaChallenge authTransactionId={mfaTransactionId} availableFactors={availableFactors} onComplete={finishMfa} />
+          <MfaChallenge
+            authTransactionId={mfaTransactionId}
+            availableFactors={availableFactors}
+            onComplete={finishMfa}
+          />
         ) : mode === 'login' ? (
           <Login
             onAuthenticate={handleLogin}
@@ -163,7 +230,14 @@ function App() {
             loading={isAuthenticating}
           />
         ) : registrationTransactionId ? (
-          <MfaSetup authTransactionId={registrationTransactionId} allowedMethods={['email']} onComplete={() => { setRegistrationTransactionId(''); setResult('success') }} />
+          <MfaSetup
+            authTransactionId={registrationTransactionId}
+            allowedMethods={['email']}
+            onComplete={() => {
+              setRegistrationTransactionId('')
+              setResult('success')
+            }}
+          />
         ) : (
           <Register
             onRegister={handleRegister}
@@ -173,7 +247,6 @@ function App() {
           />
         )}
       </section>
-
     </main>
   )
 }

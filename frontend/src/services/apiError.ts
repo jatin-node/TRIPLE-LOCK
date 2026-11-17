@@ -1,3 +1,4 @@
+
 import axios from 'axios'
 
 export function getApiErrorMessage(error: unknown): string {
@@ -15,13 +16,9 @@ export function getApiErrorMessage(error: unknown): string {
   // Display known, user-friendly server messages
   if (
     typeof message === 'string' &&
-    [400, 401, 403, 404, 409, 422].includes(status)
+    [400, 401, 403, 404, 409, 422, 429].includes(status)
   ) {
     return message
-  }
-
-  if (status === 429) {
-    return 'Too many attempts. Please try again later.'
   }
 
   if (status >= 500) {

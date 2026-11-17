@@ -41,6 +41,7 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// Database health check
 app.get("/api/health/db", async (req, res) => {
   try {
     await pool.query("SELECT 1");
@@ -51,6 +52,7 @@ app.get("/api/health/db", async (req, res) => {
     });
   } catch (error) {
     console.error("Database health check failed:", error.message);
+    console.error("Database error code:", error.code || "UNKNOWN");
 
     res.status(503).json({
       success: false,
@@ -59,10 +61,9 @@ app.get("/api/health/db", async (req, res) => {
   }
 });
 
-// Routes here
+// API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/mfa", mfaRoutes);
-
 
 // 404 handler
 app.use((req, res) => {
@@ -75,10 +76,17 @@ app.use((req, res) => {
 // Central error handler
 app.use((err, req, res, next) => {
   console.error("API Error:", err.message);
+  console.error("Error code:", err.code || "UNKNOWN");
+  console.error("HTTP status:", err.statusCode || err.status || 500);
+  console.error("Error stack:", err.stack);
 
-  res.status(err.status || 500).json({
+  const statusCode = err.statusCode || err.status || 500;
+
+  res.status(statusCode).json({
     success: false,
-    message: err.status ? err.message : "Internal server error",
+    message: statusCode >= 500
+      ? "Internal server error"
+      : err.message,
   });
 });
 
