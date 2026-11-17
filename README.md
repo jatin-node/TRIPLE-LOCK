@@ -215,15 +215,16 @@ Refer to `docs/TEAM_WORKFLOW.md` for detailed instructions.
 - Argon2id password hashing.
 - User registration API.
 - Duplicate-email handling.
-- Transaction-bound email OTP verification and RFC 6238 TOTP enrollment/verification.
+- Login and session management with transaction-bound MFA enrollment and verification.
+- Member 3 (Hrishita): email OTP, RFC 6238 TOTP, replay protection and recovery codes; implementation pushed on `feature/email-otp-totp-hrishita` for review.
 
 **Pending:**
-- Login and session management.
 - WebAuthn and device authentication.
-- Integration of the new MFA routes with the core login and authenticated enrollment flows.
 - Security monitoring and risk analysis.
 - Admin console and account recovery.
-- Complete integration and security testing.
+- Jatin's review and merge/integration of the Member 3 branch.
+- End-to-end MFA testing after working database and Resend credentials are available.
+- Complete integration and security testing across the application.
 
 ## Documentation
 
