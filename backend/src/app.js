@@ -5,6 +5,7 @@ import cors from "cors";
 import helmet from "helmet";
 
 import authRoutes from "./routes/authRoutes.js";
+import mfaRoutes from "./routes/mfaRoutes.js";
 
 const app = express();
 
@@ -60,6 +61,7 @@ app.get("/api/health/db", async (req, res) => {
 
 // Routes here
 app.use("/api/auth", authRoutes);
+app.use("/api/mfa", mfaRoutes);
 
 
 // 404 handler

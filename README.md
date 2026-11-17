@@ -161,6 +161,16 @@ Base URL: `http://127.0.0.1:5000/api`
 | GET | `/health` | Backend health check |
 | GET | `/health/db` | Database connection check |
 | POST | `/auth/register` | Register a new user |
+| POST | `/auth/login` | Verify password and begin MFA or MFA enrollment |
+| POST | `/auth/complete` | Finish verified login and set a secure session cookie |
+| GET | `/auth/me` | Return the current signed-in user |
+| POST | `/auth/logout` | Revoke the current session |
+| POST | `/mfa/email-otp/send` | Send an email verification code for an active authentication transaction |
+| POST | `/mfa/email-otp/verify` | Verify an email code |
+| POST | `/mfa/totp/enroll` | Begin authenticator app enrollment |
+| POST | `/mfa/totp/enroll/verify` | Verify and enable TOTP |
+| POST | `/mfa/totp/verify` | Verify TOTP during login |
+| POST | `/mfa/recovery/verify` | Consume a one-time recovery code during login |
 
 Passwords are hashed using Argon2id before storage. Password hashes are never returned in API responses.
 
@@ -205,14 +215,16 @@ Refer to `docs/TEAM_WORKFLOW.md` for detailed instructions.
 - Argon2id password hashing.
 - User registration API.
 - Duplicate-email handling.
+- Login and session management with transaction-bound MFA enrollment and verification.
+- Member 3 (Hrishita): email OTP, RFC 6238 TOTP, replay protection and recovery codes; implementation pushed on `feature/email-otp-totp-hrishita` for review.
 
 **Pending:**
-- Login and session management.
 - WebAuthn and device authentication.
-- Email OTP and TOTP.
 - Security monitoring and risk analysis.
 - Admin console and account recovery.
-- Complete integration and security testing.
+- Jatin's review and merge/integration of the Member 3 branch.
+- End-to-end MFA testing after working database and Resend credentials are available.
+- Complete integration and security testing across the application.
 
 ## Documentation
 

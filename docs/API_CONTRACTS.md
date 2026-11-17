@@ -71,7 +71,17 @@ Never return stack traces, SQL errors, credentials or internal implementation de
 |---|---|---|
 | GET | `/api/health` | Backend health check |
 | GET | `/api/health/db` | Database connectivity |
-| POST | `/api/auth/register` | User registration |
+| POST | `/api/auth/register` | Register and create an email-verification transaction |
+| POST | `/api/auth/login` | Verify password and create an MFA or enrollment transaction |
+| POST | `/api/auth/complete` | Complete a verified transaction and issue an HTTP-only session cookie |
+| GET | `/api/auth/me` | Return the current session user |
+| POST | `/api/auth/logout` | Revoke the current session |
+| POST | `/api/mfa/email-otp/send` | Send an email OTP |
+| POST | `/api/mfa/email-otp/verify` | Verify an email OTP |
+| POST | `/api/mfa/totp/enroll` | Begin TOTP enrollment |
+| POST | `/api/mfa/totp/enroll/verify` | Enable TOTP and issue recovery codes |
+| POST | `/api/mfa/totp/verify` | Verify TOTP during login |
+| POST | `/api/mfa/recovery/verify` | Consume a recovery code during login |
 
 ### User Registration
 
@@ -87,7 +97,7 @@ Request:
 }
 ```
 
-Successful response: `201 Created`
+Successful response: `201 Created`; includes the new user's public information and `authTransactionId` for email verification. Registration is not complete until the email OTP is verified.
 
 The response contains the created user's public information. Passwords and password hashes must never be returned.
 
@@ -97,19 +107,38 @@ Possible errors:
 - `409` – Email already registered.
 - `500` – Internal server error.
 
-## 4. Planned API Modules
+## 4. Remaining API Modules
 
-The following are planned contracts, not currently implemented endpoints. Exact paths and payloads will be finalized with the responsible module owner before implementation.
+The following modules remain planned; paths and payloads will be finalized with their owners before implementation.
 
 | Module | Planned functionality |
 |---|---|
-| Authentication | Login, logout and current session |
 | Device Authentication | WebAuthn registration and authentication |
-| Additional MFA | Email OTP and TOTP enrollment and verification |
 | Security Monitoring | Security events and risk information |
 | Admin Console | User management and security-event investigation |
 
-## 5. Frontend Integration Rules
+## 5. Email OTP and TOTP (Member 3)
+
+The authentication endpoints create `auth_transactions` before MFA endpoints are called. Transaction IDs are bound to a user, purpose, expiry and password-verification state; callers cannot choose a user ID. LOGIN and MFA_ENROLLMENT transactions are accepted only after `password_verified_at` is set. Registration transactions can issue an email verification code. Users without an enabled MFA method must enroll an email or TOTP factor during login before a session is issued.
+
+All requests use the shared response envelope. Email codes are six digits, expire after 10 minutes, allow five attempts, and can be resent once per minute. TOTP follows RFC 6238 (SHA-1, 30-second period, six digits) with a one-period clock-skew window. A previously accepted time step cannot be reused.
+
+| Method | Endpoint | Request | Purpose |
+|---|---|---|---|
+| POST | `/api/mfa/email-otp/send` | `{ "authTransactionId": "uuid" }` | Send OTP for a valid registration, login, or MFA enrollment transaction |
+| POST | `/api/mfa/email-otp/verify` | `{ "authTransactionId": "uuid", "code": "123456" }` | Verify OTP and mark the transaction's MFA factor complete |
+| POST | `/api/mfa/totp/enroll` | `{ "authTransactionId": "uuid" }` | Create a pending TOTP secret for an authenticated MFA enrollment transaction |
+| POST | `/api/mfa/totp/enroll/verify` | `{ "authTransactionId": "uuid", "code": "123456" }` | Verify first authenticator code and enable TOTP |
+| POST | `/api/mfa/totp/verify` | `{ "authTransactionId": "uuid", "code": "123456" }` | Verify enabled TOTP for a password-verified login transaction |
+| POST | `/api/mfa/recovery/verify` | `{ "authTransactionId": "uuid", "code": "A1B2C3D4E5" }` | Consume a one-time recovery code for a password-verified login transaction |
+
+The enrollment response contains a one-time `secret` and `otpauthUri` so the UI can display a QR code or manual entry key. Successful TOTP enrollment returns eight one-time recovery codes; display them once and ask the user to store them. Do not persist or log these responses. TOTP secrets are encrypted with AES-256-GCM at rest. Email OTP and recovery-code hashes use a server-side HMAC pepper; plaintext codes are never stored.
+
+Email delivery uses the Resend API. Configure `RESEND_API_KEY`, a verified `MFA_EMAIL_FROM`, a random `MFA_OTP_PEPPER` of at least 32 characters, and a random 32-byte `TOTP_ENCRYPTION_KEY` (64 hex characters or base64). The integration lead must create/validate auth transactions and continue the login only after `mfa_verified_at` is set.
+
+MFA routes are transaction-bound and do not create sessions. `/api/auth/complete` creates a 12-hour session only after required verification succeeds. Session tokens are stored as SHA-256 hashes in PostgreSQL and sent to the frontend only in an HTTP-only, SameSite=Lax cookie. Keep transaction IDs within the active authentication flow, and do not expose enrollment calls before password verification.
+
+## 6. Frontend Integration Rules
 
 - Use the shared Axios client in `services/api.ts`.
 - Use `services/apiError.ts` for user-friendly error messages.
@@ -119,7 +148,7 @@ The following are planned contracts, not currently implemented endpoints. Exact 
 - Never display raw server errors to users.
 - Do not store passwords or sensitive authentication data in local storage.
 
-## 6. Backend Development Rules
+## 7. Backend Development Rules
 
 Follow the existing backend structure:
 
@@ -131,7 +160,7 @@ Follow the existing backend structure:
 
 Use parameterized SQL queries for all database operations.
 
-## 7. Coordination
+## 8. Coordination
 
 Before introducing a new endpoint:
 
