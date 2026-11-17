@@ -42,6 +42,76 @@ export const createChallenge = async ({
     return authTransactionId;
   });
 
+export const createPasswordLoginTransaction = async ({
+  userId,
+  expiresAt,
+  ipAddress,
+  userAgent,
+  client = pool,
+}) => {
+  const result = await client.query(
+    `INSERT INTO auth_transactions
+       (user_id, purpose, status, password_verified_at, required_factors,
+        expires_at, ip_address, user_agent)
+     VALUES ($1, 'LOGIN', 'PENDING', NOW(), ARRAY['PASSWORD', 'WEBAUTHN'], $2, $3, $4)
+     RETURNING id, expires_at`,
+    [userId, expiresAt, ipAddress, userAgent]
+  );
+  return result.rows[0];
+};
+
+export const getPendingPasswordLogin = async (transactionId) => {
+  const result = await pool.query(
+    `SELECT auth_tx.id, auth_tx.user_id, auth_tx.expires_at,
+            u.name, u.email, u.role
+     FROM auth_transactions auth_tx
+     JOIN users u ON u.id = auth_tx.user_id
+     WHERE auth_tx.id = $1
+       AND auth_tx.purpose = 'LOGIN'
+       AND auth_tx.status = 'PENDING'
+       AND auth_tx.password_verified_at IS NOT NULL
+       AND auth_tx.expires_at > NOW()
+       AND u.status = 'ACTIVE'
+     LIMIT 1`,
+    [transactionId]
+  );
+  return result.rows[0] || null;
+};
+
+export const failPendingPasswordLogin = async (transactionId) => {
+  await pool.query(
+    `UPDATE auth_transactions
+     SET status = 'FAILED'
+     WHERE id = $1 AND purpose = 'LOGIN' AND status = 'PENDING'
+       AND password_verified_at IS NOT NULL`,
+    [transactionId]
+  );
+};
+
+export const createChallengeForTransaction = async ({
+  authTransactionId,
+  userId,
+  purpose,
+  challenge,
+  expiresAt,
+}) => {
+  const result = await pool.query(
+    `INSERT INTO webauthn_challenges
+       (auth_transaction_id, user_id, challenge, purpose, expires_at)
+     SELECT id, $2, $3, $4, $5
+     FROM auth_transactions
+     WHERE id = $1 AND user_id = $2 AND purpose = 'LOGIN'
+       AND status = 'PENDING' AND expires_at > NOW()
+     RETURNING id`,
+    [authTransactionId, userId, challenge, purpose, expiresAt]
+  );
+  if (!result.rows[0]) {
+    throw Object.assign(new Error("Your sign-in attempt has expired. Please sign in again."), {
+      statusCode: 401,
+    });
+  }
+};
+
 export const getUserCredentials = async (userId, client = pool) => {
   const result = await client.query(
     `SELECT credential_id, transports
@@ -88,6 +158,7 @@ export const getPendingChallenge = async (
        AND wc.consumed_at IS NULL
        AND wc.expires_at > NOW()
        AND auth_tx.status = 'PENDING'
+       AND auth_tx.expires_at > NOW()
        AND ($3::uuid IS NULL OR wc.user_id = $3)
      FOR UPDATE OF wc, auth_tx`,
     [challenge, purpose, userId || null]
@@ -107,33 +178,43 @@ export const completeChallenge = async (client, challengeId) => {
 export const completeAuthenticationTransaction = async (
   client,
   authTransactionId,
-  userId
+  userId,
+  deviceId
 ) => {
   await client.query(
     `UPDATE auth_transactions
      SET user_id = $2,
+         device_id = $3,
          status = 'COMPLETED',
          webauthn_verified_at = NOW(),
-         completed_factors = ARRAY['WEBAUTHN'],
+         completed_factors = CASE
+           WHEN password_verified_at IS NULL THEN ARRAY['WEBAUTHN']
+           ELSE ARRAY['PASSWORD', 'WEBAUTHN']
+         END,
          completed_at = NOW()
      WHERE id = $1 AND status = 'PENDING'`,
-    [authTransactionId, userId]
+    [authTransactionId, userId, deviceId]
   );
 };
 
 export const completeRegistrationTransaction = async (
   client,
   authTransactionId,
-  userId
+  userId,
+  deviceId
 ) => {
   await client.query(
     `UPDATE auth_transactions
-     SET status = 'COMPLETED',
+     SET device_id = $3,
+         status = 'COMPLETED',
          webauthn_verified_at = NOW(),
-         completed_factors = ARRAY['WEBAUTHN'],
+         completed_factors = CASE
+           WHEN password_verified_at IS NULL THEN ARRAY['WEBAUTHN']
+           ELSE ARRAY['PASSWORD', 'WEBAUTHN']
+         END,
          completed_at = NOW()
      WHERE id = $1 AND user_id = $2 AND status = 'PENDING'`,
-    [authTransactionId, userId]
+    [authTransactionId, userId, deviceId]
   );
 };
 

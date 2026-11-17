@@ -102,6 +102,8 @@ DATABASE_URL=YOUR_NEON_CONNECTION_STRING
 WEBAUTHN_RP_NAME=TRIPLE-LOCK
 WEBAUTHN_RP_ID=localhost
 WEBAUTHN_ORIGIN=http://localhost:5173
+LOGIN_THROTTLE_SECRET=replace-with-a-random-secret-of-at-least-32-characters
+TRUST_PROXY=
 ```
 
 **Frontend:**
@@ -118,6 +120,15 @@ VITE_API_BASE_URL=http://localhost:5000/api
 ```
 
 Never commit actual `.env` files or expose database credentials.
+
+When `001_initial_schema.sql` is already applied, apply the additive login-throttle migration before starting the updated backend:
+
+```bash
+cd backend
+npm run migrate:login-throttle
+```
+
+Never rerun the initial schema migration on an initialized database. See `docs/PRODUCTION_READINESS.md` before deploying.
 
 ## Running the Application
 
@@ -223,23 +234,25 @@ Refer to `docs/TEAM_WORKFLOW.md` for detailed instructions.
 - Argon2id password hashing.
 - User registration API.
 - Duplicate-email handling.
+- Password plus device sign-in with a five-minute pending-authentication cookie.
+- First-device enrollment only when no active passkey exists.
+- Account and IP failed-password throttling.
 - WebAuthn passkey sign-in, enrollment and device revocation endpoints.
 - Session-cookie validation for protected device routes.
 
 **Pending:**
-- Password login and password-session management.
-- First-passkey enrollment after password login is integrated.
-- Production Electron WebAuthn origin and signing configuration.
+- Production host, HTTPS, reverse-proxy, secret, and database migration configuration.
 - Email OTP and TOTP.
 - Security monitoring and risk analysis.
 - Admin console and account recovery.
-- Complete integration and security testing.
+- Local PostgreSQL end-to-end sign-in test run and physical authenticator check.
 
 ## Documentation
 
 - `docs/API_CONTRACTS.md` — API specifications.
 - `docs/DATABASE.md` — Database schema and responsibilities.
 - `docs/WEBAUTHN_DEVICE_LIFECYCLE.md` — WebAuthn configuration and device lifecycle.
+- `docs/PRODUCTION_READINESS.md` — required deployment configuration and release checks.
 - `docs/TEAM_WORKFLOW.md` — GitHub collaboration guidelines.
 
 **GitHub:** https://github.com/jatin-node/TRIPLE-LOCK

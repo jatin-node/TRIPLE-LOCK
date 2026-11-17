@@ -58,7 +58,7 @@ export const requireSession = async (req, res, next) => {
 export const sessionCookieOptions = () => ({
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
-  sameSite: "lax",
+  sameSite: "strict",
   path: "/",
 });
 

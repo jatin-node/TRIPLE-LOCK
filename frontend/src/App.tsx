@@ -1,30 +1,36 @@
-
 import { useEffect, useState } from 'react'
 import axios from 'axios'
-import { getApiErrorMessage } from './services/apiError'
+import { ShieldCheck } from 'lucide-react'
 
 import Login from './components/Login'
 import Register from './components/Register'
-import VerificationModal from './components/VerificationModal'
+import VerificationModal, { type VerificationMode } from './components/VerificationModal'
 import DeviceSettings from './components/DeviceSettings'
 
-import { ShieldCheck, X } from 'lucide-react'
 import api from './services/api'
-import { startAuthentication } from './services/webauthn'
+import { getApiErrorMessage, getPasskeyErrorMessage } from './services/apiError'
+import { defaultDeviceName } from './services/deviceName'
+import { startAuthentication, startRegistration } from './services/webauthn'
 
 type AuthMode = 'login' | 'register'
-type AuthResult = 'success' | 'failure' | null
 type AuthUser = { id: string; name: string; email: string }
+// Set once the password is accepted: what the device step must do for this person.
+type PendingDevice = { mode: VerificationMode; name: string }
 
 function App() {
   const [mode, setMode] = useState<AuthMode>('login')
-  const [showVerification, setShowVerification] = useState(false)
-  const [result, setResult] = useState<AuthResult>(null)
   const [error, setError] = useState('')
+  const [isSigningIn, setIsSigningIn] = useState(false)
   const [isRegistering, setIsRegistering] = useState(false)
+  const [registered, setRegistered] = useState(false)
   const [isPasskeyAuthenticating, setIsPasskeyAuthenticating] = useState(false)
   const [authenticatedUser, setAuthenticatedUser] = useState<AuthUser | null>(null)
   const [sessionReady, setSessionReady] = useState(false)
+
+  const [pendingDevice, setPendingDevice] = useState<PendingDevice | null>(null)
+  const [deviceName, setDeviceName] = useState(defaultDeviceName)
+  const [isVerifying, setIsVerifying] = useState(false)
+  const [modalError, setModalError] = useState('')
 
   useEffect(() => {
     api.get('/auth/session')
@@ -33,23 +39,84 @@ function App() {
       .finally(() => setSessionReady(true))
   }, [])
 
-  // Login prototype - backend login is not implemented yet
-  function handleLogin(email: string, password: string) {
+  // Step 1: password. On success the server says whether this person must verify an
+  // existing device or enrol their first one; no session exists until that step is done.
+  async function beginSignIn(email: string, password: string) {
+    const response = await api.post('/auth/login', { email, password })
+    const { nextStep, user } = response.data.data as {
+      nextStep: 'DEVICE_VERIFICATION' | 'DEVICE_ENROLLMENT'
+      user: { name: string }
+    }
+    setModalError('')
+    setPendingDevice({
+      mode: nextStep === 'DEVICE_ENROLLMENT' ? 'enroll' : 'authenticate',
+      name: user.name,
+    })
+  }
+
+  async function handleLogin(email: string, password: string) {
+    if (isSigningIn) return
     setError('')
 
     if (!email.trim()) {
       setError('Please enter your email address.')
       return
     }
-
-    if (password.length < 8) {
-      setError('Password must contain at least 8 characters.')
+    if (!password) {
+      setError('Please enter your password.')
       return
     }
 
-    setError('Password sign-in is not connected yet. Use a registered passkey to sign in.')
+    setIsSigningIn(true)
+    try {
+      await beginSignIn(email.trim(), password)
+    } catch (err) {
+      setError(getApiErrorMessage(err))
+    } finally {
+      setIsSigningIn(false)
+    }
   }
 
+  // Step 2: the device. Same button, two ceremonies depending on the account.
+  async function handleVerifyDevice() {
+    if (!pendingDevice || isVerifying) return
+    setIsVerifying(true)
+    setModalError('')
+    try {
+      let response
+      if (pendingDevice.mode === 'enroll') {
+        const options = await api.post('/auth/login/enroll/options')
+        const credential = await startRegistration(options.data.data)
+        response = await api.post('/auth/login/enroll/verify', {
+          response: credential,
+          deviceName: deviceName.trim() || defaultDeviceName(),
+        })
+      } else {
+        const options = await api.post('/auth/login/device/options')
+        const credential = await startAuthentication(options.data.data)
+        response = await api.post('/auth/login/device/verify', { response: credential })
+      }
+      setAuthenticatedUser(response.data.data.user)
+      setPendingDevice(null)
+      setError('')
+    } catch (err) {
+      // 401 means the password step is no longer valid (expired, or the attempt was rejected),
+      // so go back to the password form. Anything else can be retried in place.
+      if (axios.isAxiosError(err) && [401, 403].includes(err.response?.status ?? 0)) {
+        if (err.response?.status === 403) {
+          await api.post('/auth/login/cancel').catch(() => undefined)
+        }
+        setPendingDevice(null)
+        setError(getApiErrorMessage(err))
+      } else {
+        setModalError(getPasskeyErrorMessage(err))
+      }
+    } finally {
+      setIsVerifying(false)
+    }
+  }
+
+  // Optional shortcut: a registered passkey on its own is a strong, user-verified sign-in.
   async function handlePasskey() {
     if (isPasskeyAuthenticating) return
     setError('')
@@ -62,15 +129,7 @@ function App() {
       })
       setAuthenticatedUser(verifyResponse.data.data.user)
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        setError('The passkey request was canceled or timed out.')
-      } else if (err instanceof Error && err.message === 'Passkeys are unavailable in this app context.') {
-        setError('Passkeys are unavailable in this app context. Use localhost or a supported secure origin.')
-      } else if (axios.isAxiosError(err)) {
-        setError(getApiErrorMessage(err))
-      } else {
-        setError('Passkey sign-in could not be completed.')
-      }
+      setError(getPasskeyErrorMessage(err))
     } finally {
       setIsPasskeyAuthenticating(false)
     }
@@ -83,56 +142,46 @@ function App() {
       // Clear the local authenticated view even if the session has expired.
     }
     setAuthenticatedUser(null)
+    setMode('login') // always land on the sign-in form, even right after registering
     setError('')
   }
 
-  // Actual user registration through the backend
-  async function handleRegister(
-    name: string,
-    email: string,
-    password: string
-  ) {
+  async function handleRegister(name: string, email: string, password: string) {
     if (isRegistering) return
 
     setError('')
     setIsRegistering(true)
 
     try {
-      await api.post('/auth/register', {
-        name,
-        email,
-        password,
-      })
-
-      setResult('success')
+      await api.post('/auth/register', { name, email, password })
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        const serverMessage = err.response?.data?.message
+      setError(getApiErrorMessage(err))
+      setIsRegistering(false)
+      return
+    }
 
-        setError(serverMessage || getApiErrorMessage(err))
-      } else {
-        setError('An unexpected error occurred.')
-      }
+    // The account exists. Carry on straight to registering this device; if that
+    // automatic sign-in fails for any reason, fall back to a manual sign-in.
+    setMode('login')
+    try {
+      await beginSignIn(email, password)
+    } catch {
+      setRegistered(true)
     } finally {
       setIsRegistering(false)
     }
   }
 
-  // Prototype verification - real verification will be implemented later
-  function finishVerification(success: boolean) {
-    setShowVerification(false)
-    setResult(success ? 'success' : 'failure')
-  }
-
-  function reset() {
-    setResult(null)
-    setError('')
+  function closeDeviceStep() {
+    void api.post('/auth/login/cancel').catch(() => undefined)
+    setPendingDevice(null)
+    setModalError('')
   }
 
   function switchMode(nextMode: AuthMode) {
     setMode(nextMode)
     setError('')
-    setResult(null)
+    setRegistered(false)
   }
 
   return (
@@ -144,61 +193,46 @@ function App() {
           <DeviceSettings user={authenticatedUser} onSignOut={() => void handleSignOut()} />
         </section>
       ) : (
-      <section className="auth-card">
-        {result ? (
-          <div className="result-panel">
-            <div className={`result-icon ${result}`}>
-              {result === 'success'
-                ? <ShieldCheck size={30} />
-                : <X size={30} />}
+        <section className="auth-card">
+          {registered ? (
+            <div className="result-panel">
+              <div className="result-icon success"><ShieldCheck size={30} /></div>
+              <h2>Account created</h2>
+              <p>Sign in with your password to register your first device.</p>
+              <button className="primary-button" onClick={() => switchMode('login')}>
+                Sign in
+              </button>
             </div>
-
-            <h2>
-              {result === 'success'
-                ? mode === 'login'
-                  ? 'Authentication successful'
-                  : 'Registration successful'
-                : 'Verification failed'}
-            </h2>
-
-            <p>
-              {result === 'success'
-                ? mode === 'register'
-                  ? 'Your account has been created successfully.'
-                  : 'Your verification process has been completed.'
-                : 'We could not verify your identity. Please try again.'}
-            </p>
-
-            <button
-              className="primary-button"
-              onClick={reset}
-            >
-              {result === 'success' ? 'Close' : 'Try again'}
-            </button>
-          </div>
-        ) : mode === 'login' ? (
-          <Login
-            onAuthenticate={handleLogin}
-            onPasskey={() => void handlePasskey()}
-            passkeyLoading={isPasskeyAuthenticating}
-            onRegister={() => switchMode('register')}
-            error={error}
-          />
-        ) : (
-          <Register
-            onRegister={handleRegister}
-            onLogin={() => switchMode('login')}
-            error={error}
-            loading={isRegistering}
-          />
-        )}
-      </section>
+          ) : mode === 'login' ? (
+            <Login
+              onAuthenticate={(email, password) => void handleLogin(email, password)}
+              onPasskey={() => void handlePasskey()}
+              passkeyLoading={isPasskeyAuthenticating}
+              loading={isSigningIn}
+              onRegister={() => switchMode('register')}
+              error={error}
+            />
+          ) : (
+            <Register
+              onRegister={handleRegister}
+              onLogin={() => switchMode('login')}
+              error={error}
+              loading={isRegistering}
+            />
+          )}
+        </section>
       )}
 
-      {showVerification && (
+      {pendingDevice && !authenticatedUser && (
         <VerificationModal
-          onVerify={() => finishVerification(true)}
-          onClose={() => setShowVerification(false)}
+          mode={pendingDevice.mode}
+          userName={pendingDevice.name}
+          deviceName={deviceName}
+          onDeviceNameChange={setDeviceName}
+          loading={isVerifying}
+          error={modalError}
+          onVerify={() => void handleVerifyDevice()}
+          onClose={closeDeviceStep}
         />
       )}
     </main>

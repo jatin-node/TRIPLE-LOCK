@@ -6,8 +6,17 @@ import helmet from "helmet";
 
 import authRoutes from "./routes/authRoutes.js";
 import deviceRoutes from "./routes/deviceRoutes.js";
+import { requireTrustedOrigin } from "./middleware/originProtection.js";
 
 const app = express();
+
+const proxySetting = process.env.TRUST_PROXY?.trim();
+if (proxySetting) {
+  const hopCount = Number(proxySetting);
+  app.set("trust proxy", Number.isInteger(hopCount) && hopCount >= 0
+    ? hopCount
+    : proxySetting.split(",").map((value) => value.trim()).filter(Boolean));
+}
 
 // Security headers
 app.use(helmet());
@@ -19,6 +28,7 @@ app.use(
     credentials: true,
   })
 );
+app.use(requireTrustedOrigin);
 
 // Request parsing
 app.use(express.json({ limit: "10kb" }));
@@ -74,11 +84,22 @@ app.use((req, res) => {
 
 // Central error handler
 app.use((err, req, res, next) => {
-  console.error("API Error:", err.message);
-
-  res.status(err.status || 500).json({
+  if (res.headersSent) return next(err);
+  const status = Number(err.status);
+  const isClientError = Number.isInteger(status) && status >= 400 && status < 500;
+  console.error("API request failed:", {
+    name: err.name,
+    code: err.code,
+    status: isClientError ? status : 500,
+  });
+  const safeMessages = {
+    400: "Invalid request",
+    413: "Request body is too large",
+    415: "Unsupported request content type",
+  };
+  res.status(isClientError ? status : 500).json({
     success: false,
-    message: err.status ? err.message : "Internal server error",
+    message: safeMessages[status] || "Internal server error",
   });
 });
 

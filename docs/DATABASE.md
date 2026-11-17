@@ -31,7 +31,7 @@ The initial schema is maintained in:
 backend/database/migrations/001_initial_schema.sql
 ```
 
-The initial schema contains ten tables.
+The initial schema contains ten core tables. Additive migration `002_login_rate_limits.sql` creates a separate operational table for shared login throttling.
 
 | Table | Purpose |
 |---|---|
@@ -45,6 +45,7 @@ The initial schema contains ten tables.
 | `sessions` | User sessions and session token hashes; passkey sign-in creates sessions, and the session helper can be reused by M1 |
 | `security_events` | Authentication and security-related event records |
 | `recovery_codes` | Account recovery code hashes and usage status |
+| `login_attempt_buckets` | HMAC-keyed account/IP failed-password counters with expiry; added by migration 002 |
 
 ## 3. Table Ownership
 
@@ -62,6 +63,7 @@ The following ownership is the agreed initial responsibility allocation. Shared 
 | `sessions` | Member 1 | Session creation and management |
 | `security_events` | Member 4 | Security-event recording and analysis |
 | `recovery_codes` | Member 3 + Member 1 | Recovery-code verification and account recovery |
+| `login_attempt_buckets` | Member 1 + Member 2 | Shared failed-password throttling with keyed identifiers |
 
 **Member 5 – Admin Console:** Primarily reads and manages information through authorized backend APIs. The admin module should not independently create duplicate user, device or security-event tables.
 
@@ -126,8 +128,8 @@ Rules for future changes:
 Example future migration names:
 
 ```text
-002_add_device_fields.sql
-003_update_authentication_constraints.sql
+003_add_device_fields.sql
+004_update_authentication_constraints.sql
 ```
 
 Do not execute the initial schema again on the existing database.
@@ -144,4 +146,4 @@ Do not execute the initial schema again on the existing database.
 
 ## 8. M2 Database Integrity Validation
 
-Run `npm run test:db` from `backend/` to apply the migration to a disposable in-memory PostgreSQL-compatible database and verify key M2 constraints and indexes with sample rows. This does not connect to or modify Neon. To inspect the already-migrated shared database, configure `DATABASE_URL` in the local, untracked `.env` and run `npm run test:db:shared`; that check is read-only. Never rerun the initial migration on the shared database.
+Run `npm run test:db` from `backend/` to apply migrations 001 and 002 to a disposable in-memory PostgreSQL-compatible database and verify key constraints and indexes with sample rows. This does not connect to or modify Neon. To install only migration 002 on a database where migration 001 has already been applied, configure `DATABASE_URL` and run `npm run migrate:login-throttle`. To inspect the already-migrated shared database, run `npm run test:db:shared`; that check is read-only. Never rerun the initial schema on the shared database. Migration 002 must be reviewed and applied by an account with schema-change permission before deploying the updated login code.

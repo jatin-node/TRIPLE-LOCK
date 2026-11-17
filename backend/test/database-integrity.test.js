@@ -7,19 +7,23 @@ import { PGlite } from "@electric-sql/pglite";
 const migrationPath = fileURLToPath(
   new URL("../database/migrations/001_initial_schema.sql", import.meta.url)
 );
+const loginLimitMigrationPath = fileURLToPath(
+  new URL("../database/migrations/002_login_rate_limits.sql", import.meta.url)
+);
 
-test("initial PostgreSQL schema applies and enforces WebAuthn integrity rules", async () => {
+test("PostgreSQL migrations apply and enforce WebAuthn and login-limit integrity rules", async () => {
   const database = new PGlite();
   try {
     const migration = await readFile(migrationPath, "utf8");
     await database.exec(migration);
+    await database.exec(await readFile(loginLimitMigrationPath, "utf8"));
 
     const { rows: tableRows } = await database.query(
       `SELECT tablename FROM pg_tables
        WHERE schemaname = 'public'
        ORDER BY tablename`
     );
-    assert.equal(tableRows.length, 10, "the initial schema contains the ten agreed tables");
+    assert.equal(tableRows.length, 11, "the migrations create the ten core tables and shared login-limit table");
 
     const { rows: indexRows } = await database.query(
       `SELECT tablename, indexdef FROM pg_indexes WHERE schemaname = 'public'`
@@ -29,6 +33,22 @@ test("initial PostgreSQL schema applies and enforces WebAuthn integrity rules", 
     assert.ok(indexes.some((definition) => definition.includes("webauthn_challenges") && definition.includes("(auth_transaction_id)")));
     assert.ok(indexes.some((definition) => definition.includes("devices") && definition.includes("(user_id)")));
     assert.ok(indexes.some((definition) => definition.includes("sessions") && definition.includes("(device_id)")));
+    assert.ok(indexes.some((definition) => definition.includes("login_attempt_buckets") && definition.includes("(expires_at)")));
+
+    const { rows: bucketRows } = await database.query(
+      `INSERT INTO login_attempt_buckets (bucket_hash, failure_count, expires_at)
+       VALUES ($1, 0, NOW() + INTERVAL '15 minutes') RETURNING bucket_hash`,
+      ["a".repeat(64)]
+    );
+    assert.equal(bucketRows[0].bucket_hash, "a".repeat(64));
+    await assert.rejects(
+      database.query(
+        `INSERT INTO login_attempt_buckets (bucket_hash, failure_count, expires_at)
+         VALUES ('short-key', 0, NOW() + INTERVAL '15 minutes')`
+      ),
+      (error) => error.code === "23514",
+      "login limiter keys must be fixed-length keyed hashes"
+    );
 
     const { rows: userRows } = await database.query(
       `INSERT INTO users (name, email, password_hash)

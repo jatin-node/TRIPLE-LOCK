@@ -7,6 +7,7 @@ import {
 } from "@simplewebauthn/server";
 import {
   createChallenge,
+  createChallengeForTransaction,
   getCredentialById,
   getPendingChallenge,
   getUserCredentials,
@@ -75,9 +76,12 @@ const requestDetails = (req) => ({
   userAgent: (req.get("user-agent") || "").slice(0, 1000),
 });
 
-export const createRegistrationOptions = async (user) => {
+export const createRegistrationOptions = async (user, { authTransactionId, firstDeviceOnly = false } = {}) => {
   const { rpID, rpName } = getRpConfig();
   const credentials = await getUserCredentials(user.id);
+  if (firstDeviceOnly && credentials.length > 0) {
+    throw createError("Verify with your registered passkey to continue", 403);
+  }
   const options = await generateRegistrationOptions({
     rpName,
     rpID,
@@ -96,16 +100,29 @@ export const createRegistrationOptions = async (user) => {
   });
 
   const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS);
-  await createChallenge({
-    userId: user.id,
-    purpose: "REGISTRATION",
-    challenge: options.challenge,
-    expiresAt,
-  });
+  if (authTransactionId) {
+    await createChallengeForTransaction({
+      authTransactionId,
+      userId: user.id,
+      purpose: "REGISTRATION",
+      challenge: options.challenge,
+      expiresAt,
+    });
+  } else {
+    await createChallenge({
+      userId: user.id,
+      purpose: "REGISTRATION",
+      challenge: options.challenge,
+      expiresAt,
+    });
+  }
   return options;
 };
 
-export const verifyRegistration = async ({ user, response, deviceName, req }) => {
+export const verifyRegistration = async ({ user, response, deviceName, req, completeLogin = false, authTransactionId, firstDeviceOnly = false }) => {
+  if (firstDeviceOnly && (await getUserCredentials(user.id)).length > 0) {
+    throw createError("Verify with your registered passkey to continue", 403);
+  }
   const challenge = getChallengeFromResponse(response);
   const { rpID, origin } = getRpConfig();
   const cleanName =
@@ -126,6 +143,27 @@ export const verifyRegistration = async ({ user, response, deviceName, req }) =>
           statusCode: 400,
         },
       };
+    }
+    if (authTransactionId && pendingChallenge.auth_transaction_id !== authTransactionId) {
+      await failWebAuthnTransaction(client, authTransactionId);
+      return { failure: { message: "Your sign-in attempt is invalid or expired. Please sign in again.", statusCode: 401 } };
+    }
+
+    if (firstDeviceOnly) {
+      // Serialize first-device enrollment attempts for an account so only the
+      // first concurrent password-authenticated request can establish trust.
+      await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [user.id]);
+      const existingCredentials = await getUserCredentials(user.id, client);
+      if (existingCredentials.length > 0) {
+        await completeChallenge(client, pendingChallenge.id);
+        await failWebAuthnTransaction(client, pendingChallenge.auth_transaction_id);
+        return {
+          failure: {
+            message: "Verify with your registered passkey to continue",
+            statusCode: 403,
+          },
+        };
+      }
     }
 
     // Consume before verification so even invalid responses cannot retry the nonce.
@@ -184,37 +222,67 @@ export const verifyRegistration = async ({ user, response, deviceName, req }) =>
       await completeRegistrationTransaction(
         client,
         pendingChallenge.auth_transaction_id,
-        user.id
+        user.id,
+        device.id
       );
-    return { device };
+    if (!completeLogin) return { device };
+
+    const token = randomBytes(32).toString("base64url");
+    const sessionExpiresAt = new Date(Date.now() + SESSION_TTL_MS);
+    const session = await createSession({
+      client,
+      userId: user.id,
+      deviceId: device.id,
+      tokenHash: createHash("sha256").update(token).digest("hex"),
+      expiresAt: sessionExpiresAt,
+      ipAddress: details.ipAddress,
+      userAgent: details.userAgent,
+      authTransactionId: pendingChallenge.auth_transaction_id,
+    });
+    return { device, token, expiresAt: session.expires_at };
   });
 
   if (result.failure) {
     throw createError(result.failure.message, result.failure.statusCode);
   }
-  return result.device;
+  return completeLogin ? result : result.device;
 };
 
-export const createAuthenticationOptions = async () => {
+export const createAuthenticationOptions = async ({ userId, authTransactionId } = {}) => {
   const { rpID } = getRpConfig();
-  // An omitted allowCredentials list requests a discoverable credential and
-  // avoids disclosing whether a supplied email address has an account.
+  const credentials = userId ? await getUserCredentials(userId) : [];
   const options = await generateAuthenticationOptions({
     rpID,
     userVerification: "required",
+    ...(userId ? {
+      allowCredentials: credentials.map((credential) => ({
+        id: credential.credential_id,
+        transports: credential.transports || [],
+      })),
+    } : {}),
   });
 
   const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS);
-  const authTransactionId = await createChallenge({
+  if (authTransactionId && userId) {
+    await createChallengeForTransaction({
+      authTransactionId,
+      userId,
+      purpose: "AUTHENTICATION",
+      challenge: options.challenge,
+      expiresAt,
+    });
+    return { options, authTransactionId };
+  }
+  const anonymousTransactionId = await createChallenge({
     userId: null,
     purpose: "AUTHENTICATION",
     challenge: options.challenge,
     expiresAt,
   });
-  return { options, authTransactionId };
+  return { options, authTransactionId: anonymousTransactionId };
 };
 
-export const verifyAuthentication = async ({ response, req }) => {
+export const verifyAuthentication = async ({ response, req, userId: expectedUserId, authTransactionId: expectedTransactionId }) => {
   const challenge = getChallengeFromResponse(response);
   const hasCredentialId =
     typeof response?.id === "string" && response.id.length > 0 && response.id.length <= 2048;
@@ -225,16 +293,22 @@ export const verifyAuthentication = async ({ response, req }) => {
   const result = await withTransaction(async (client) => {
     const pendingChallenge = await getPendingChallenge(client, {
       challenge,
-      userId: null,
+      userId: expectedUserId || null,
       purpose: "AUTHENTICATION",
     });
     if (!pendingChallenge) {
       return {
         failure: {
-          message: "The authentication challenge is expired, invalid or already used",
-          statusCode: 400,
+          message: expectedTransactionId
+            ? "Your sign-in attempt has expired. Please sign in again."
+            : "The authentication challenge is expired, invalid or already used",
+          statusCode: expectedTransactionId ? 401 : 400,
         },
       };
+    }
+    if (expectedTransactionId && pendingChallenge.auth_transaction_id !== expectedTransactionId) {
+      await failWebAuthnTransaction(client, expectedTransactionId);
+      return { failure: { message: "Your sign-in attempt is invalid or expired. Please sign in again.", statusCode: 401 } };
     }
 
     // Consume the challenge before inspecting the response so it is single-use
@@ -248,6 +322,10 @@ export const verifyAuthentication = async ({ response, req }) => {
       return {
         failure: { message: "The passkey could not be verified", statusCode: 401 },
       };
+    }
+    if (expectedUserId && credentialRow.user_id !== expectedUserId) {
+      await failWebAuthnTransaction(client, pendingChallenge.auth_transaction_id);
+      return { failure: { message: "The passkey could not be verified", statusCode: 401 } };
     }
 
     let verification;
@@ -288,7 +366,8 @@ export const verifyAuthentication = async ({ response, req }) => {
     await completeAuthenticationTransaction(
       client,
       pendingChallenge.auth_transaction_id,
-      credentialRow.user_id
+      credentialRow.user_id,
+      credentialRow.device_id
     );
 
     const session = await createSession({

@@ -7,6 +7,7 @@ interface LoginProps {
   onAuthenticate: (email: string, password: string) => void
   onPasskey: () => void
   passkeyLoading: boolean
+  loading: boolean
   onRegister: () => void
   error: string
 }
@@ -15,6 +16,7 @@ function Login({
   onAuthenticate,
   onPasskey,
   passkeyLoading,
+  loading,
   onRegister,
   error
 }: LoginProps) {
@@ -53,12 +55,12 @@ function Login({
 
         {error && <p className="inline-error">{error}</p>}
 
-        <button className="primary-button" type="submit">
-          Authenticate <ArrowRight size={17} />
+        <button className="primary-button" type="submit" disabled={loading || passkeyLoading}>
+          {loading ? 'Checking…' : <>Authenticate <ArrowRight size={17} /></>}
         </button>
       </form>
 
-      <button className="secondary-button passkey-button" type="button" onClick={onPasskey} disabled={passkeyLoading}>
+      <button className="secondary-button passkey-button" type="button" onClick={onPasskey} disabled={passkeyLoading || loading}>
         <Fingerprint size={18} />
         {passkeyLoading ? 'Checking passkey…' : 'Sign in with a passkey'}
       </button>

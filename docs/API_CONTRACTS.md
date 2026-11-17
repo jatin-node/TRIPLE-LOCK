@@ -72,6 +72,12 @@ Never return stack traces, SQL errors, credentials or internal implementation de
 | GET | `/api/health` | Backend health check |
 | GET | `/api/health/db` | Database connectivity |
 | POST | `/api/auth/register` | User registration |
+| POST | `/api/auth/login` | Verify password and start a five-minute pending device step |
+| POST | `/api/auth/login/device/options` | Create options for a registered device (pending login required) |
+| POST | `/api/auth/login/device/verify` | Verify the registered device and create a session |
+| POST | `/api/auth/login/enroll/options` | Create first-device enrollment options (pending login required) |
+| POST | `/api/auth/login/enroll/verify` | Enroll first device and create a session |
+| POST | `/api/auth/login/cancel` | Cancel a pending login attempt |
 | POST | `/api/auth/webauthn/authentication/options` | Start passkey sign-in |
 | POST | `/api/auth/webauthn/authentication/verify` | Verify passkey and create a session |
 | GET | `/api/auth/session` | Return the current user's public session profile |
@@ -111,7 +117,7 @@ The following API modules remain planned; endpoints not listed above remain unim
 
 | Module | Planned functionality |
 |---|---|
-| Authentication | Password login; logout and session profile are implemented for passkey sessions |
+| Authentication | Password plus passkey/device sign-in, logout and session profile are implemented |
 | Additional MFA | Email OTP and TOTP enrollment and verification |
 | Security Monitoring | Security events and risk information |
 | Admin Console | User management and security-event investigation |
@@ -136,7 +142,7 @@ Request:
 }
 ```
 
-On successful verification, the server returns the user's public profile and sets an opaque session token in an `HttpOnly`, `SameSite=Lax` cookie. The database stores only a SHA-256 hash of that token. The cookie is `Secure` in production.
+On successful verification, the server returns the user's public profile and sets an opaque session token in an `HttpOnly`, `SameSite=Strict` cookie. The database stores only a SHA-256 hash of that token. The cookie is `Secure` in production. Mutating API requests also require the configured frontend `Origin` in production.
 
 **Passkey enrollment options:** `POST /api/auth/webauthn/registration/options`
 
@@ -161,11 +167,15 @@ Returns `201 Created` with the new device's public details. User identity comes 
 
 The relying-party configuration comes from `WEBAUTHN_RP_NAME`, `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` in `backend/.env`. Local development uses `localhost`. Production must set a real RP ID and the exact HTTPS origin used by the WebAuthn client.
 
+**Password plus device sign-in:** `POST /api/auth/login` accepts `{ "email": "...", "password": "..." }`. Unknown emails and wrong passwords receive the same generic `401`. Failed attempts are throttled at five per account or twenty per IP in a fifteen-minute window, with `429` and a `Retry-After` header after the limit. Counters are stored as keyed HMACs in PostgreSQL so raw email/IP bucket identifiers are not stored and limits survive backend restarts. Successful password verification sets a short-lived, `HttpOnly`, `SameSite=Strict` pending-login cookie. The response identifies whether the account must verify an existing device or enroll its first device. The cookie only authorizes the matching device options/verification or enrollment routes; it is not a signed-in session. A full session is issued only after successful WebAuthn verification. First-device enrollment is allowed only while the account has no active passkey; this is rechecked during enrollment while holding a user-row lock. Pending attempts expire after five minutes and can be explicitly canceled with `/api/auth/login/cancel`. Device verification credentials are restricted to the authenticated account. No password, pending token, or WebAuthn secret is stored in browser local storage.
+
+The real-PostgreSQL sign-in suite is `npm run test:login`. It runs only when `RUN_DB_TESTS=1` and `DATABASE_URL` uses localhost, `127.0.0.1`, or `::1`; remote databases are skipped. Apply migration `002_login_rate_limits.sql` first. The suite creates unique test accounts and removes only those account rows, related sessions/authentication transactions, and their keyed throttle buckets in a cleanup hook.
+
 See [`WEBAUTHN_DEVICE_LIFECYCLE.md`](./WEBAUTHN_DEVICE_LIFECYCLE.md) for environment setup, supported origins, enrollment, revocation and validation procedures.
 
-The session helpers are also the integration point for M1's password login: once password verification succeeds, M1 should use `createSession()` and `setSessionCookie()` rather than defining a second session format. The current registration endpoint does not sign users in, so first passkey enrollment becomes available after password-session integration.
+Registration creates the account but does not sign the user in; the UI proceeds through password verification and enrollment of the first passkey before creating a session.
 
-The current Electron development window uses the local Vite origin. Packaged desktop builds load a `file://` page and need a production WebAuthn origin/authenticator configuration before passkeys can be used there.
+The Electron development window uses the local Vite origin. Packaged desktop builds load the hosted HTTPS app configured by `TRIPLE_LOCK_APP_URL`, which must use the same origin as `WEBAUTHN_ORIGIN`.
 
 ## 5. Frontend Integration Rules
 

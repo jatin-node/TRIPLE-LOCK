@@ -1,6 +1,5 @@
 
 const { app, BrowserWindow, Menu } = require('electron');
-const path = require('path');
 
 // Application name
 app.setName('TRIPLE-LOCK');
@@ -9,6 +8,25 @@ app.setName('TRIPLE-LOCK');
 Menu.setApplicationMenu(null);
 
 function createWindow() {
+  const appUrl = app.isPackaged
+    ? process.env.TRIPLE_LOCK_APP_URL
+    : process.env.TRIPLE_LOCK_DEV_URL || 'http://localhost:5173';
+  let appOrigin;
+  try {
+    const parsed = new URL(appUrl);
+    if (app.isPackaged && parsed.protocol !== 'https:') {
+      throw new Error('Packaged TRIPLE-LOCK must load from HTTPS.');
+    }
+    if (!app.isPackaged && !['http:', 'https:'].includes(parsed.protocol)) {
+      throw new Error('The development app URL must use HTTP or HTTPS.');
+    }
+    appOrigin = parsed.origin;
+  } catch (error) {
+    console.error(`Invalid TRIPLE_LOCK_APP_URL: ${error.message}`);
+    app.quit();
+    return;
+  }
+
   const mainWindow = new BrowserWindow({
     title: 'TRIPLE-LOCK',
     width: 1200,
@@ -45,15 +63,24 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(() => ({
     action: 'deny',
   }));
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    try {
+      if (new URL(targetUrl).origin !== appOrigin) event.preventDefault();
+    } catch {
+      event.preventDefault();
+    }
+  });
+  mainWindow.webContents.on('will-redirect', (event, targetUrl) => {
+    try {
+      if (new URL(targetUrl).origin !== appOrigin) event.preventDefault();
+    } catch {
+      event.preventDefault();
+    }
+  });
 
-  // Load production build or development server
-  if (app.isPackaged) {
-    mainWindow.loadFile(
-      path.join(__dirname, '../frontend/dist/index.html')
-    );
-  } else {
-    mainWindow.loadURL('http://localhost:5173');
-  }
+  // Passkeys require a secure web origin. Production loads the hosted HTTPS
+  // app so WebAuthn RP ID/origin checks work in packaged Electron as well.
+  void mainWindow.loadURL(appUrl);
 }
 
 // Application lifecycle
