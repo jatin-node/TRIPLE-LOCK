@@ -5,7 +5,8 @@ import { getApiErrorMessage } from './services/apiError'
 
 import Login from './components/Login'
 import Register from './components/Register'
-import VerificationModal from './components/VerificationModal'
+import MfaSetup from './components/MfaSetup'
+import MfaChallenge, { type MfaFactor } from './components/MfaChallenge'
 
 import { ShieldCheck, X } from 'lucide-react'
 import api from './services/api'
@@ -15,13 +16,16 @@ type AuthResult = 'success' | 'failure' | null
 
 function App() {
   const [mode, setMode] = useState<AuthMode>('login')
-  const [showVerification, setShowVerification] = useState(false)
   const [result, setResult] = useState<AuthResult>(null)
   const [error, setError] = useState('')
   const [isRegistering, setIsRegistering] = useState(false)
+  const [isAuthenticating, setIsAuthenticating] = useState(false)
+  const [mfaTransactionId, setMfaTransactionId] = useState('')
+  const [availableFactors, setAvailableFactors] = useState<MfaFactor[]>([])
+  const [mfaSetupTransactionId, setMfaSetupTransactionId] = useState('')
+  const [registrationTransactionId, setRegistrationTransactionId] = useState('')
 
-  // Login prototype - backend login is not implemented yet
-  function handleLogin(email: string, password: string) {
+  async function handleLogin(email: string, password: string) {
     setError('')
 
     if (!email.trim()) {
@@ -29,12 +33,25 @@ function App() {
       return
     }
 
-    if (password.length < 8) {
-      setError('Password must contain at least 8 characters.')
+    if (password.length < 12) {
+      setError('Password must contain at least 12 characters.')
       return
     }
 
-    setShowVerification(true)
+    setIsAuthenticating(true)
+    try {
+      const response = await api.post('/auth/login', { email, password })
+      if (response.data.data.requiresMfa) {
+        setMfaTransactionId(response.data.data.authTransactionId)
+        setAvailableFactors(response.data.data.availableFactors || [])
+      }
+      else if (response.data.data.requiresMfaSetup) setMfaSetupTransactionId(response.data.data.authTransactionId)
+      else setResult('success')
+    } catch (err) {
+      setError(axios.isAxiosError(err) ? getApiErrorMessage(err) : 'Unable to sign in.')
+    } finally {
+      setIsAuthenticating(false)
+    }
   }
 
   // Actual user registration through the backend
@@ -49,13 +66,13 @@ function App() {
     setIsRegistering(true)
 
     try {
-      await api.post('/auth/register', {
+      const response = await api.post('/auth/register', {
         name,
         email,
         password,
       })
 
-      setResult('success')
+      setRegistrationTransactionId(response.data.data.authTransactionId)
     } catch (err) {
       if (axios.isAxiosError(err)) {
         const serverMessage = err.response?.data?.message
@@ -69,21 +86,43 @@ function App() {
     }
   }
 
-  // Prototype verification - real verification will be implemented later
-  function finishVerification(success: boolean) {
-    setShowVerification(false)
-    setResult(success ? 'success' : 'failure')
+  async function finishMfa() {
+    await api.post('/auth/complete', { authTransactionId: mfaTransactionId })
+    setMfaTransactionId('')
+    setResult('success')
+  }
+
+  async function finishMfaSetup() {
+    await api.post('/auth/complete', { authTransactionId: mfaSetupTransactionId })
+    setMfaSetupTransactionId('')
+    setResult('success')
   }
 
   function reset() {
     setResult(null)
     setError('')
+    setRegistrationTransactionId('')
+    setMfaTransactionId('')
+    setAvailableFactors([])
+    setMfaSetupTransactionId('')
+  }
+
+  function closeResult() {
+    if (result === 'success' && mode === 'register') {
+      switchMode('login')
+      return
+    }
+    reset()
   }
 
   function switchMode(nextMode: AuthMode) {
     setMode(nextMode)
     setError('')
     setResult(null)
+    setMfaTransactionId('')
+    setAvailableFactors([])
+    setMfaSetupTransactionId('')
+    setRegistrationTransactionId('')
   }
 
   return (
@@ -108,25 +147,35 @@ function App() {
             <p>
               {result === 'success'
                 ? mode === 'register'
-                  ? 'Your account has been created successfully.'
-                  : 'Your verification process has been completed.'
+                  ? 'Your email is verified. Your account is ready; sign in to continue.'
+                  : "You're signed in. Your session is active."
                 : 'We could not verify your identity. Please try again.'}
             </p>
 
             <button
               className="primary-button"
-              onClick={reset}
+              onClick={closeResult}
             >
-              {result === 'success' ? 'Close' : 'Try again'}
+              {result !== 'success'
+                ? 'Try again'
+                : mode === 'register'
+                  ? 'Continue to sign in'
+                  : 'Back to sign in'}
             </button>
           </div>
+        ) : mode === 'login' && mfaSetupTransactionId ? (
+          <MfaSetup authTransactionId={mfaSetupTransactionId} onComplete={finishMfaSetup} />
+        ) : mode === 'login' && mfaTransactionId ? (
+          <MfaChallenge authTransactionId={mfaTransactionId} availableFactors={availableFactors} onComplete={finishMfa} />
         ) : mode === 'login' ? (
           <Login
             onAuthenticate={handleLogin}
-            onPasskey={() => setShowVerification(true)}
             onRegister={() => switchMode('register')}
             error={error}
+            loading={isAuthenticating}
           />
+        ) : registrationTransactionId ? (
+          <MfaSetup authTransactionId={registrationTransactionId} allowedMethods={['email']} onComplete={() => { setRegistrationTransactionId(''); setResult('success') }} />
         ) : (
           <Register
             onRegister={handleRegister}
@@ -137,12 +186,6 @@ function App() {
         )}
       </section>
 
-      {showVerification && (
-        <VerificationModal
-          onVerify={() => finishVerification(true)}
-          onClose={() => setShowVerification(false)}
-        />
-      )}
     </main>
   )
 }

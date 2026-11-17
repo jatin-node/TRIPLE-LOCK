@@ -65,51 +65,95 @@ Use appropriate HTTP status codes.
 
 Never return stack traces, SQL errors, credentials or internal implementation details to the frontend.
 
-## 3. Currently Implemented Endpoints
+## 3. Endpoint Inventory and Frontend Coverage
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/health` | Backend health check |
-| GET | `/api/health/db` | Database connectivity |
-| POST | `/api/auth/register` | User registration |
+The current React UI calls the authentication and email/TOTP MFA endpoints marked **UI** below. The other endpoints are implemented on the backend, but are **not currently called by a frontend page**. Do not treat backend availability as evidence of a finished frontend workflow.
 
-### User Registration
+All API responses use the success/error envelope in section 2. Authenticated endpoints require the `triple_lock_session` HTTP-only cookie; the shared Axios client sends it with `withCredentials: true`.
 
-**Endpoint:** `POST /api/auth/register`
+### Health and system
 
-Request:
+| Method | Endpoint | Authentication | Frontend |
+|---|---|---|---|
+| GET | `/api/health` | No | Not used |
+| GET | `/api/health/db` | No | Not used |
+| GET | `/api/system/version` | No | Not used |
 
-```json
-{
-  "name": "Test User",
-  "email": "test@example.com",
-  "password": "ExamplePassword123!"
-}
-```
+### Authentication
 
-Successful response: `201 Created`
+| Method | Endpoint | Authentication | Frontend |
+|---|---|---|---|
+| POST | `/api/auth/register` | No | UI |
+| POST | `/api/auth/login` | No | UI |
+| POST | `/api/auth/complete` | No; transaction-bound | UI |
+| GET | `/api/auth/me` | Session cookie | Not used |
+| GET | `/api/auth/session` | Session cookie | Not used (alias of `/me`) |
+| POST | `/api/auth/logout` | Session cookie optional | Not used |
+| POST | `/api/auth/logout-all` | Session cookie | Not used |
 
-The response contains the created user's public information. Passwords and password hashes must never be returned.
+`POST /api/auth/register` accepts `{ "name", "email", "password" }` and returns `201` with public user fields and an `authTransactionId`. The account is not email-verified until its registration email OTP is confirmed.
 
-Possible errors:
+`POST /api/auth/login` accepts `{ "email", "password" }`. It returns an `authTransactionId` and either `requiresMfa: true` with `availableFactors` (`email`, `totp`, and/or `recovery`) or `requiresMfaSetup: true`. The current UI selects the next MFA screen from these fields.
 
-- `400` – Invalid registration information.
-- `409` – Email already registered.
-- `500` – Internal server error.
+`POST /api/auth/complete` accepts `{ "authTransactionId" }`. It creates a 12-hour session and sets the HTTP-only cookie only when that transaction's required factors have been verified.
 
-## 4. Planned API Modules
+### Multi-factor authentication
 
-The following are planned contracts, not currently implemented endpoints. Exact paths and payloads will be finalized with the responsible module owner before implementation.
+| Method | Endpoint | Authentication | Frontend |
+|---|---|---|---|
+| POST | `/api/mfa/email-otp/send` | Transaction-bound | UI |
+| POST | `/api/mfa/email-otp/verify` | Transaction-bound | UI |
+| POST | `/api/mfa/totp/enroll` | Transaction-bound | UI |
+| POST | `/api/mfa/totp/enroll/verify` | Transaction-bound | UI |
+| POST | `/api/mfa/totp/verify` | Transaction-bound | UI |
+| POST | `/api/mfa/recovery/verify` | Transaction-bound | UI |
+| GET | `/api/mfa/methods` | Session cookie | Not used |
+| DELETE | `/api/mfa/:type` (`totp` or `email-otp`) | Session cookie | Not used |
+| POST | `/api/mfa/recovery/regenerate` | Session cookie | Not used |
 
-| Module | Planned functionality |
-|---|---|
-| Authentication | Login, logout and current session |
-| Device Authentication | WebAuthn registration and authentication |
-| Additional MFA | Email OTP and TOTP enrollment and verification |
-| Security Monitoring | Security events and risk information |
-| Admin Console | User management and security-event investigation |
+OTP requests use `{ "authTransactionId" }`; verification adds `{ "code" }`. Email OTPs are six digits, expire after 10 minutes, allow five attempts, and can be resent once per minute. TOTP follows RFC 6238 (SHA-1, 30-second period, six digits) with a one-step clock-skew window and replay protection. TOTP enrollment returns a secret and `otpauthUri`; successful enrollment returns eight one-time recovery codes. Do not persist or log these values.
 
-## 5. Frontend Integration Rules
+### Account, device, security, and passkey APIs
+
+These routes are implemented but not currently connected to frontend screens.
+
+| Method | Endpoint | Authentication | Purpose |
+|---|---|---|---|
+| POST | `/api/users/forgot-password` | No | Request a password-reset email; response is generic |
+| POST | `/api/users/reset-password` | No; reset transaction/token | Reset password |
+| GET | `/api/users/me` | Session cookie | Read profile |
+| PATCH | `/api/users/me` | Session cookie | Update `{ "name" }` |
+| PATCH | `/api/users/me/password` | Session cookie | Change `{ "currentPassword", "newPassword" }` |
+| DELETE | `/api/users/me` | Session cookie | Delete account after `{ "password" }` confirmation |
+| GET | `/api/devices` | Session cookie | List devices |
+| POST | `/api/devices/register` | Session cookie | Register device metadata |
+| POST | `/api/devices/verify` | Session cookie | Verify `{ "deviceId" }` |
+| GET | `/api/devices/:id` | Session cookie | Read device |
+| POST | `/api/devices/:id/trust` | Session cookie | Trust device |
+| POST | `/api/devices/:id/revoke` | Session cookie | Revoke device and its sessions |
+| DELETE | `/api/devices/:id` | Session cookie | Remove device and its sessions |
+| GET | `/api/security/events` | Session cookie | List events; supports `limit`, `offset`, `severity` |
+| GET | `/api/security/events/:id` | Session cookie | Read event |
+| GET | `/api/security/risk` | Session cookie | Read risk summary |
+| GET | `/api/security/login-history` | Session cookie | Read session history; supports `limit` |
+| GET | `/api/security/alerts` | Session cookie | Read high-severity alerts |
+| POST | `/api/security/step-up` | Session cookie | Create an MFA step-up transaction |
+| POST | `/api/webauthn/register/options` | Session cookie | Begin passkey registration |
+| POST | `/api/webauthn/register/verify` | Session cookie | Verify registration `{ "authTransactionId", "response" }` |
+| POST | `/api/webauthn/login/options` | No | Begin passkey login with `{ "email" }` |
+| POST | `/api/webauthn/login/verify` | Transaction-bound | Verify login `{ "authTransactionId", "response" }` |
+| GET | `/api/webauthn/credentials` | Session cookie | List passkeys |
+| DELETE | `/api/webauthn/credentials/:id` | Session cookie | Remove passkey |
+
+The WebAuthn routes provide server options and response verification, but the frontend still needs a browser-side WebAuthn integration. Registration currently requires the additive schema migration in `backend/database/migrations/002_backend_completion.sql`; TOTP replay protection and password-reset tokens also depend on that migration.
+
+## 4. MFA and Session Requirements
+
+Authentication endpoints create `auth_transactions` before MFA endpoints are called. Transaction IDs are bound to a user, purpose, expiry and (for password login/enrollment) password-verification state; callers cannot choose a user ID. Registration transactions can issue an email verification code. Users without an enabled MFA method must enroll an email or TOTP factor during login before a session is issued.
+
+Email delivery uses the configured Resend integration. Set `RESEND_API_KEY`, a verified `MFA_EMAIL_FROM`, an `MFA_OTP_PEPPER` of at least 32 characters, and a random 32-byte `TOTP_ENCRYPTION_KEY` (64 hex characters or base64). MFA routes are transaction-bound and do not create sessions. Session tokens are stored as SHA-256 hashes in PostgreSQL and sent only in an HTTP-only, SameSite=Lax cookie.
+
+## 6. Frontend Integration Rules
 
 - Use the shared Axios client in `services/api.ts`.
 - Use `services/apiError.ts` for user-friendly error messages.
@@ -119,7 +163,7 @@ The following are planned contracts, not currently implemented endpoints. Exact 
 - Never display raw server errors to users.
 - Do not store passwords or sensitive authentication data in local storage.
 
-## 6. Backend Development Rules
+## 7. Backend Development Rules
 
 Follow the existing backend structure:
 
@@ -131,7 +175,7 @@ Follow the existing backend structure:
 
 Use parameterized SQL queries for all database operations.
 
-## 7. Coordination
+## 8. Coordination
 
 Before introducing a new endpoint:
 

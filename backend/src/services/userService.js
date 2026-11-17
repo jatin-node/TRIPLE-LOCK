@@ -6,30 +6,37 @@ const createError = (message, statusCode) =>
   Object.assign(new Error(message), { statusCode });
 
 export const registerUser = async ({ name, email, password }) => {
-  // Validate input
-  if (!name || !email || !password) {
+  if (
+    typeof name !== "string" ||
+    typeof email !== "string" ||
+    typeof password !== "string" ||
+    !name.trim() ||
+    !email.trim() ||
+    !password
+  ) {
     throw createError("Name, email and password are required", 400);
   }
 
   const trimmedName = name.trim();
   const normalizedEmail = email.trim().toLowerCase();
 
-  if (!trimmedName) {
-    throw createError("Name cannot be empty", 400);
+  if (trimmedName.length > 100) {
+    throw createError("Name must be at most 100 characters", 400);
+  }
+  if (normalizedEmail.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw createError("Enter a valid email address", 400);
   }
 
   if (password.length < 12) {
     throw createError("Password must be at least 12 characters long", 400);
   }
 
-  // Check whether the email is already registered
   const existingUser = await findUserByEmail(normalizedEmail);
 
   if (existingUser) {
     throw createError("An account with this email already exists", 409);
   }
 
-  // Hash password using Argon2id
   const passwordHash = await hash(password, {
     algorithm: Algorithm.Argon2id,
     memoryCost: 19456,
@@ -37,7 +44,6 @@ export const registerUser = async ({ name, email, password }) => {
     parallelism: 1,
   });
 
-  // Store the user in PostgreSQL
   const user = await createUser({
     name: trimmedName,
     email: normalizedEmail,

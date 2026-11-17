@@ -4,16 +4,17 @@ import { ArrowRight } from 'lucide-react'
 import PasswordField from './PasswordField'
 
 interface LoginProps {
-  onAuthenticate: (email: string, password: string) => void
-  onPasskey: () => void
+  onAuthenticate: (email: string, password: string) => Promise<void>
   onRegister: () => void
   error: string
+  loading: boolean
 }
 
 function Login({
   onAuthenticate,
   onRegister,
-  error
+  error,
+  loading,
 }: LoginProps) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -28,7 +29,7 @@ function Login({
 
       <form onSubmit={(e) => {
         e.preventDefault()
-        onAuthenticate(email, password)
+        void onAuthenticate(email, password)
       }}>
         <label htmlFor="email">Organizational email</label>
         <input
@@ -46,12 +47,14 @@ function Login({
           label="Password"
           value={password}
           onChange={setPassword}
+          minLength={12}
+          placeholder="At least 12 characters"
         />
 
         {error && <p className="inline-error">{error}</p>}
 
-        <button className="primary-button" type="submit">
-          Authenticate <ArrowRight size={17} />
+        <button className="primary-button" type="submit" disabled={loading}>
+          {loading ? 'Signing in…' : 'Authenticate'} {!loading && <ArrowRight size={17} />}
         </button>
       </form>
 

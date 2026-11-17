@@ -52,7 +52,7 @@ function createWindow() {
       path.join(__dirname, '../frontend/dist/index.html')
     );
   } else {
-    mainWindow.loadURL('http://127.0.0.1:5173');
+    mainWindow.loadURL('http://localhost:5173');
   }
 }
 

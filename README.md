@@ -85,9 +85,16 @@ Create local environment files using the provided templates.
 
 **Backend:**
 
-```cmd
+```powershell
 cd backend
-copy .env.example .env
+Copy-Item .env.example .env
+```
+
+On macOS or Linux:
+
+```bash
+cd backend
+cp .env.example .env
 ```
 
 Configure `backend/.env`:
@@ -95,15 +102,22 @@ Configure `backend/.env`:
 ```env
 PORT=5000
 NODE_ENV=development
-FRONTEND_URL=http://127.0.0.1:5173
+FRONTEND_URL=http://localhost:5173
 DATABASE_URL=YOUR_NEON_CONNECTION_STRING
 ```
 
 **Frontend:**
 
-```cmd
+```powershell
 cd frontend
-copy .env.example .env
+Copy-Item .env.example .env
+```
+
+On macOS or Linux:
+
+```bash
+cd frontend
+cp .env.example .env
 ```
 
 Configure `frontend/.env`:
@@ -140,6 +154,8 @@ This starts the Vite development server and launches the Electron desktop applic
 
 Keep both terminals running during development.
 
+The source uses cross-platform Node.js, React, and Electron APIs, but this repository does not yet include an Electron installer/packaging configuration or a Windows/macOS/Linux CI matrix. The frontend build produces relative asset paths for Electron's packaged `file://` window, but producing and validating installers still requires a packaging tool and builds on each target OS.
+
 ## Useful Commands
 
 Run these from their respective `frontend/` or `backend/` directories.
@@ -156,11 +172,19 @@ Run these from their respective `frontend/` or `backend/` directories.
 
 Base URL: `http://127.0.0.1:5000/api`
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/health` | Backend health check |
-| GET | `/health/db` | Database connection check |
-| POST | `/auth/register` | Register a new user |
+The current frontend uses `/auth/register`, `/auth/login`, `/auth/complete`, and the `/mfa/*` email/TOTP/recovery verification routes.
+
+The backend also exposes:
+
+- Authentication session APIs: `/auth/me`, `/auth/session`, `/auth/logout`, `/auth/logout-all`.
+- MFA management: `/mfa/methods`, `DELETE /mfa/:type`, `/mfa/recovery/regenerate`.
+- Account APIs: `/users/me`, `/users/me/password`, `/users/forgot-password`, `/users/reset-password`.
+- Device APIs: `/devices/*`.
+- Security APIs: `/security/events`, `/security/risk`, `/security/login-history`, `/security/alerts`, `/security/step-up`.
+- Passkey APIs: `/webauthn/*`.
+- Health/system APIs: `/health`, `/health/db`, `/system/version`.
+
+The account, device, security, and passkey endpoints are currently backend-only; the frontend has no screens wired to them yet. See [docs/API_CONTRACTS.md](docs/API_CONTRACTS.md) for methods, authentication requirements, and payloads.
 
 Passwords are hashed using Argon2id before storage. Password hashes are never returned in API responses.
 
@@ -172,6 +196,7 @@ Passwords are hashed using Argon2id before storage. Password hashes are never re
 - Ten tables covering users, devices, authentication, MFA, sessions, security events and recovery codes.
 
 The initial migration has already been applied to the shared database. Do not execute it again.
+Migration `002_backend_completion.sql` adds the schema required for password-reset tokens and TOTP replay protection. Confirm with the database owner whether it has been applied before using those flows.
 
 Refer to `docs/DATABASE.md` for the schema and table responsibilities.
 
@@ -201,18 +226,18 @@ Refer to `docs/TEAM_WORKFLOW.md` for detailed instructions.
 **Implemented:**
 - React and Electron desktop foundation.
 - Express backend and Neon database connection.
-- Initial database schema.
+- Initial database schema and additive backend-completion migration.
 - Argon2id password hashing.
-- User registration API.
-- Duplicate-email handling.
+- User registration and email verification APIs.
+- Login, session management, transaction-bound MFA enrollment/verification, email OTP, RFC 6238 TOTP, and recovery-code APIs.
+- Backend account, device, security-monitoring, and WebAuthn/passkey APIs.
+- Frontend registration, login, and email/TOTP MFA flows.
 
 **Pending:**
-- Login and session management.
-- WebAuthn and device authentication.
-- Email OTP and TOTP.
-- Security monitoring and risk analysis.
-- Admin console and account recovery.
-- Complete integration and security testing.
+- Frontend screens and integration for account/profile, device, security-monitoring, MFA-management, and passkey APIs.
+- Browser-side WebAuthn/passkey flow integration.
+- Admin console APIs and UI.
+- End-to-end testing against a configured database, email provider, and authenticator/passkey devices.
 
 ## Documentation
 
