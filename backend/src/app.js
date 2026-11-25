@@ -1,8 +1,10 @@
-
+﻿
 import pool from "./config/database.js";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import authRoutes from "./routes/authRoutes.js";
 import mfaRoutes from "./routes/mfaRoutes.js";
@@ -85,6 +87,21 @@ app.use("/api/webauthn", webauthnRoutes);
 app.get("/api/system/version", (req,res) => res.json({success:true,data:{name:"TRIPLE-LOCK API",version:process.env.npm_package_version||"1.0.0"}}));
 
 
+
+// Production React frontend hosting
+const frontendDist = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../frontend/dist"
+);
+
+app.use(express.static(frontendDist));
+
+app.get("/{*splat}", (req, res, next) => {
+  if (req.path.startsWith("/api/")) return next();
+  res.sendFile(path.join(frontendDist, "index.html"), (error) => {
+    if (error) next(error);
+  });
+});
 // 404 handler
 app.use((req, res) => {
   res.status(404).json({
@@ -110,3 +127,4 @@ app.use((err, req, res, next) => {
 });
 
 export default app;
+
