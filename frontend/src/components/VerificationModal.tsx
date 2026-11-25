@@ -10,13 +10,17 @@ import {
 import '../styles/verification-modal.css'
 
 interface VerificationModalProps {
-  onVerify: () => void
+  onVerify: () => Promise<void>
   onClose: () => void
+  error?: string
+  loading?: boolean
 }
 
 function VerificationModal({
   onVerify,
   onClose,
+  error,
+  loading = false,
 }: VerificationModalProps) {
   return (
     <div className="modal-backdrop">
@@ -31,6 +35,7 @@ function VerificationModal({
           onClick={onClose}
           aria-label="Close verification"
           type="button"
+          disabled={loading}
         >
           <X size={19} />
         </button>
@@ -91,11 +96,14 @@ function VerificationModal({
         <button
           className="primary-button"
           type="button"
-          onClick={onVerify}
+          onClick={() => void onVerify()}
+          disabled={loading}
         >
-          Verify with device
-          <ArrowRight size={17} />
+          {loading ? 'Waiting for verification…' : 'Verify with device'}
+          {!loading && <ArrowRight size={17} />}
         </button>
+
+        {error && <p className="inline-error">{error}</p>}
 
         <p className="verification-footer">
           Secure verification powered by your device.

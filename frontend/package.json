@@ -6,12 +6,13 @@
   "scripts": {
     "dev": "vite",
     "electron": "electron ../desktop/main.cjs",
-    "dev:desktop": "concurrently -k \"vite --host localhost\" \"wait-on http://localhost:5173 && electron ../desktop/main.cjs\"",
+    "dev:desktop": "concurrently -k \"vite --host localhost --port 5173 --strictPort\" \"wait-on http://localhost:5173 && electron ../desktop/main.cjs\"",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.0.0",
     "axios": "^1.21.1",
     "lucide-react": "^1.73.0",
     "react": "^19.3.1",

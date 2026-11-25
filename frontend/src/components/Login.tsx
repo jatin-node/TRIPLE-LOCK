@@ -5,6 +5,7 @@ import PasswordField from './PasswordField'
 
 interface LoginProps {
   onAuthenticate: (email: string, password: string) => Promise<void>
+  onFaceScan: (email: string) => void
   onRegister: () => void
   error: string
   loading: boolean
@@ -12,6 +13,7 @@ interface LoginProps {
 
 function Login({
   onAuthenticate,
+  onFaceScan,
   onRegister,
   error,
   loading,
@@ -55,6 +57,15 @@ function Login({
 
         <button className="primary-button" type="submit" disabled={loading}>
           {loading ? 'Signing in…' : 'Authenticate'} {!loading && <ArrowRight size={17} />}
+        </button>
+
+        <button
+          className="secondary-button"
+          type="button"
+          onClick={() => onFaceScan(email)}
+          disabled={loading}
+        >
+          Use face or device verification
         </button>
       </form>
 

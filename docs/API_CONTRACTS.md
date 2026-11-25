@@ -140,12 +140,26 @@ These routes are implemented but not currently connected to frontend screens.
 | POST | `/api/security/step-up` | Session cookie | Create an MFA step-up transaction |
 | POST | `/api/webauthn/register/options` | Session cookie | Begin passkey registration |
 | POST | `/api/webauthn/register/verify` | Session cookie | Verify registration `{ "authTransactionId", "response" }` |
+| POST | `/api/webauthn/register/signup/options` | Email-verified registration transaction | Begin optional face/device credential setup |
+| POST | `/api/webauthn/register/signup/verify` | Email-verified registration transaction | Verify optional signup credential setup |
 | POST | `/api/webauthn/login/options` | No | Begin passkey login with `{ "email" }` |
 | POST | `/api/webauthn/login/verify` | Transaction-bound | Verify login `{ "authTransactionId", "response" }` |
+| POST | `/api/webauthn/face-scan/options` | No | Begin platform-authenticator face scan with `{ "email" }` |
+| POST | `/api/webauthn/face-scan/verify` | Transaction-bound | Verify the signed platform-authenticator response |
 | GET | `/api/webauthn/credentials` | Session cookie | List passkeys |
 | DELETE | `/api/webauthn/credentials/:id` | Session cookie | Remove passkey |
 
-The WebAuthn routes provide server options and response verification, but the frontend still needs a browser-side WebAuthn integration. Registration currently requires the additive schema migration in `backend/database/migrations/002_backend_completion.sql`; TOTP replay protection and password-reset tokens also depend on that migration.
+The WebAuthn routes provide server options and response verification, and the login screen uses the browser-side WebAuthn integration for face/device verification. Registration currently requires the additive schema migration in `backend/database/migrations/002_backend_completion.sql`; TOTP replay protection and password-reset tokens also depend on that migration.
+
+The face-scan endpoints use WebAuthn platform authenticators with `userVerification: "required"`.
+The browser and operating system decide whether that verification uses face recognition,
+fingerprint, or a device PIN. The backend receives only the signed WebAuthn assertion;
+it does not store or process face images. After a successful verification, call
+`POST /api/auth/complete` with the returned `authTransactionId` to create the session.
+During signup, email verification is still required first. The signup screen then offers
+optional platform credential setup through `/api/webauthn/register/signup/options` and
+`/api/webauthn/register/signup/verify`; choosing “Skip for now” leaves the account usable
+without a face/device credential.
 
 ## 4. MFA and Session Requirements
 
