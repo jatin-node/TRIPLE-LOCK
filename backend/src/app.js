@@ -43,10 +43,7 @@ app.use(express.urlencoded({ extended: false }));
 
 // Root route
 app.get("/", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Welcome to TRIPLE-LOCK API",
-  });
+  res.sendFile(path.join(frontendDist, "index.html"));
 });
 
 // Health check
@@ -127,4 +124,5 @@ app.use((err, req, res, next) => {
 });
 
 export default app;
+
 
